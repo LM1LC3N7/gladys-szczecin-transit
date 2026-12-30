@@ -1,0 +1,518 @@
+[
+  {
+    "name": "a paused source is still read",
+    "file": "src/api/http.js",
+    "from": "if (left > 0) throw new SourcePausedError",
+    "to": "if (false) throw new SourcePausedError"
+  },
+  {
+    "name": "a 429 does not pause",
+    "file": "src/api/http.js",
+    "from": "response.status === 429 || response.status >= 500",
+    "to": "response.status >= 500"
+  },
+  {
+    "name": "Retry-After ignored",
+    "file": "src/api/http.js",
+    "from": "Math.max(growing, asked ?? 0)",
+    "to": "growing"
+  },
+  {
+    "name": "no 6 h cap",
+    "file": "src/api/http.js",
+    "from": "return Math.min(PAUSE_MAX_MS, Math.max(growing, asked ?? 0));",
+    "to": "return Math.max(growing, asked ?? 0);"
+  },
+  {
+    "name": "the pause does not grow",
+    "file": "src/api/http.js",
+    "from": "PAUSE_MIN_MS * 2 ** Math.min(",
+    "to": "PAUSE_MIN_MS * 1 ** Math.min("
+  },
+  {
+    "name": "a success does not lift the pause",
+    "file": "src/api/http.js",
+    "from": "    recordSuccess(key);\n",
+    "to": "\n"
+  },
+  {
+    "name": "Retry-After date read on our clock",
+    "file": "src/api/http.js",
+    "from": "Number.isFinite(serverNow) ? serverNow : wallNow",
+    "to": "wallNow"
+  },
+  {
+    "name": "streamed body unbounded",
+    "file": "src/api/http.js",
+    "from": "if (size > maxBytes) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "announced body unbounded",
+    "file": "src/api/http.js",
+    "from": "Number.isFinite(announced) && announced > maxBytes",
+    "to": "false"
+  },
+  {
+    "name": "a saved pause past 6 h accepted",
+    "file": "src/api/http.js",
+    "from": "|| left > PAUSE_MAX_MS) continue",
+    "to": ") continue"
+  },
+  {
+    "name": "pause saved without the wall clock",
+    "file": "src/api/http.js",
+    "from": "entries[key] = { until: wallNow + left,",
+    "to": "entries[key] = { until: left,"
+  },
+  {
+    "name": "restored pause on the wall clock",
+    "file": "src/api/http.js",
+    "from": "pauses.set(key, { until: monoNow + left, failures })",
+    "to": "pauses.set(key, { until: left, failures })"
+  },
+  {
+    "name": "getConfig not tried again",
+    "file": "src/configLoader.js",
+    "from": "      timer = timers.setTimeout(() => attempt(current), delayMs);\n",
+    "to": "\n"
+  },
+  {
+    "name": "getConfig spacing not capped",
+    "file": "src/configLoader.js",
+    "from": "Math.min(delayMs * 2, CONFIG_RETRY_MAX_MS)",
+    "to": "delayMs * 2"
+  },
+  {
+    "name": "an old connection's config applied",
+    "file": "src/configLoader.js",
+    "from": "    if (current !== generation) return;\n    delayMs = CONFIG_RETRY_FIRST_MS;",
+    "to": "    delayMs = CONFIG_RETRY_FIRST_MS;"
+  },
+  {
+    "name": "tick tolerance a tenth of any interval (alerts at 270 s)",
+    "file": "src/devices/pollSchedule.js",
+    "from": "Math.min(intervalMs * TOLERANCE_RATIO, TICK_SLACK_MS)",
+    "to": "intervalMs * TOLERANCE_RATIO"
+  },
+  {
+    "name": "NO_EFFECT alerts counted",
+    "file": "src/api/lines.js",
+    "from": "if (alert.effect === ALERT_EFFECT.NO_EFFECT) continue;",
+    "to": ""
+  },
+  {
+    "name": "an alert naming stops only disrupts",
+    "file": "src/api/lines.js",
+    "from": "stopsOrTripsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert)",
+    "to": "classifyAlert(alert)"
+  },
+  {
+    "name": "the Polish ł not folded",
+    "file": "src/api/stops.js",
+    "from": "    .replace(/[łŁ]/g, (letter) => (letter === 'ł' ? 'l' : 'L'))\n",
+    "to": ""
+  },
+  {
+    "name": "an alert of one trip disrupts the line",
+    "file": "src/api/lines.js",
+    "from": "(entity.stopId || entity.tripId !== undefined)",
+    "to": "entity.stopId"
+  },
+  {
+    "name": "a trip selector without trip_id not read as a trip",
+    "file": "src/api/gtfsRealtime.js",
+    "from": "      entity.tripId = '';\n",
+    "to": "\n"
+  },
+  {
+    "name": "a 404 of a feed never pauses",
+    "file": "src/api/http.js",
+    "from": "const gone = pauseGone && (",
+    "to": "const gone = false && ("
+  },
+  {
+    "name": "every 404 pauses (directories too)",
+    "file": "src/api/http.js",
+    "from": "const gone = pauseGone && (",
+    "to": "const gone = true && ("
+  },
+  {
+    "name": "no attribution during a partial outage",
+    "file": "src/status.js",
+    "from": "${all ? '' : credit.en}",
+    "to": ""
+  },
+  {
+    "name": "republication on the wall clock",
+    "file": "src/devices/stateCache.js",
+    "from": "now = performance.now()",
+    "to": "now = Date.now()"
+  },
+  {
+    "name": "a pause decided on the wall clock",
+    "file": "src/api/http.js",
+    "from": "pause.until - clock.monotonic()) : 0",
+    "to": "pause.until - clock.now()) : 0"
+  },
+  {
+    "name": "a 429 pauses its own address only",
+    "file": "src/api/http.js",
+    "from": "response.status === 429 && limitKey ? limitKey : key",
+    "to": "key"
+  },
+  {
+    "name": "the pause of the API not looked at",
+    "file": "src/api/http.js",
+    "from": "limitKey ? [limitKey, key] : [key]",
+    "to": "[key]"
+  },
+  {
+    "name": "requests refused together counted one by one",
+    "file": "src/api/http.js",
+    "from": "(left > 0 ? 0 : 1)",
+    "to": "1"
+  },
+  {
+    "name": "an old answer lifts the pause of the API",
+    "file": "src/api/http.js",
+    "from": "if (limitKey && keyPausedFor(limitKey) === 0)",
+    "to": "if (limitKey)"
+  },
+  {
+    "name": "paused without its message",
+    "file": "src/api/client.js",
+    "from": "if (err instanceof SourcePausedError) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "an unknown stop said to be the API gone",
+    "file": "src/api/client.js",
+    "from": "refusal?.(status, body) ?? goneMessage(status)",
+    "to": "goneMessage(status)"
+  },
+  {
+    "name": "a gone address without its message",
+    "file": "src/api/client.js",
+    "from": "if (status === 404 || status === 410) {",
+    "to": "if (status === 410) {"
+  },
+  {
+    "name": "the reason of a pause forgotten",
+    "file": "src/api/client.js",
+    "from": "    refusals.set(key, userMessage);\n",
+    "to": ""
+  },
+  {
+    "name": "a web page read as an answer without data",
+    "file": "src/api/client.js",
+    "from": "if (data === undefined || data === null) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "a board without a list is empty",
+    "file": "src/api/board.js",
+    "from": "if (timestamp === null || !departures ||",
+    "to": "if (timestamp === null ||"
+  },
+  {
+    "name": "a board without a date read",
+    "file": "src/api/board.js",
+    "from": "if (timestamp === null || !departures",
+    "to": "if (!departures"
+  },
+  {
+    "name": "a list all malformed is empty",
+    "file": "src/api/board.js",
+    "from": " || (entries.length > 0 && departures.length === 0)",
+    "to": ""
+  },
+  {
+    "name": "a dead board shown",
+    "file": "src/api/board.js",
+    "from": "age <= DEAD_BOARD_SECONDS && ",
+    "to": ""
+  },
+  {
+    "name": "a board of the future shown",
+    "file": "src/api/board.js",
+    "from": " && age >= -FUTURE_BOARD_SECONDS",
+    "to": ""
+  },
+  {
+    "name": "an absurd delay believed",
+    "file": "src/api/board.js",
+    "from": "    delay <= MAX_DELAY_SECONDS &&\n",
+    "to": ""
+  },
+  {
+    "name": "an absurd advance believed",
+    "file": "src/api/board.js",
+    "from": " &&\n    delay >= MIN_DELAY_SECONDS",
+    "to": ""
+  },
+  {
+    "name": "gtfs_id taken as the identity",
+    "file": "src/api/board.js",
+    "from": "[trip?.start_date, trip?.service, route, scheduled]",
+    "to": "[trip?.gtfs_id]"
+  },
+  {
+    "name": "two buses of the same minute merged",
+    "file": "src/api/board.js",
+    "from": "[trip?.start_date, trip?.service, route, scheduled]",
+    "to": "[route, scheduled]"
+  },
+  {
+    "name": "the identity follows the delay",
+    "file": "src/api/board.js",
+    "from": "[trip?.start_date, trip?.service, route, scheduled]",
+    "to": "[trip?.service, route, estimated]"
+  },
+  {
+    "name": "a departure listed twice shown twice",
+    "file": "src/api/board.js",
+    "from": " || seen.has(departure.tripId)",
+    "to": ""
+  },
+  {
+    "name": "canceled departures shown",
+    "file": "src/api/board.js",
+    "from": "departure.canceled || ",
+    "to": ""
+  },
+  {
+    "name": "a bus gone still shown",
+    "file": "src/api/board.js",
+    "from": "if (departure.time < nowSeconds - grace) return false;",
+    "to": ""
+  },
+  {
+    "name": "a bus at the stop dropped",
+    "file": "src/api/board.js",
+    "from": "departure.atStop ? DEPARTING_GRACE_SECONDS : ",
+    "to": ""
+  },
+  {
+    "name": "route filter ignored",
+    "file": "src/api/board.js",
+    "from": "stop.routes.length === 0 || stop.routes.includes(normalizeRoute(departure.route))",
+    "to": "true"
+  },
+  {
+    "name": "the short board for a filtered stop",
+    "file": "src/api/board.js",
+    "from": "stop.routes.length > 0 ? FILTERED_BOARD_LIMIT : BOARD_LIMIT",
+    "to": "BOARD_LIMIT"
+  },
+  {
+    "name": "a full board taken as the whole day",
+    "file": "src/api/board.js",
+    "from": "if (board.full && ",
+    "to": "if (false && "
+  },
+  {
+    "name": "the whole day read after a board that is not full",
+    "file": "src/api/board.js",
+    "from": "if (board.full && ",
+    "to": "if ("
+  },
+  {
+    "name": "the long board trusted within the short one",
+    "file": "src/api/board.js",
+    "from": "time > end && ",
+    "to": ""
+  },
+  {
+    "name": "a departure of both boards twice",
+    "file": "src/api/board.js",
+    "from": " && !known.has(tripId)",
+    "to": ""
+  },
+  {
+    "name": "the long board failing says no departure",
+    "file": "src/api/board.js",
+    "from": "      if (departures.length === 0) throw err;\n",
+    "to": ""
+  },
+  {
+    "name": "the long board read each time",
+    "file": "src/api/board.js",
+    "from": "limit === WHOLE ? WHOLE_MAX_AGE_MS : BOARD_MAX_AGE_MS",
+    "to": "BOARD_MAX_AGE_MS"
+  },
+  {
+    "name": "boards never too old",
+    "file": "src/api/board.js",
+    "from": "mono - last.mono < maxAge",
+    "to": "true"
+  },
+  {
+    "name": "a board fresh before it was read",
+    "file": "src/api/board.js",
+    "from": "mono - last.mono >= 0 && mono - last.mono < maxAge",
+    "to": "mono - last.mono < maxAge"
+  },
+  {
+    "name": "a board in flight not shared",
+    "file": "src/api/board.js",
+    "from": "let promise = inFlight.get(key);",
+    "to": "let promise;"
+  },
+  {
+    "name": "a code that is no stop number sent",
+    "file": "src/api/board.js",
+    "from": "if (!isStopCode(stop.id)) {",
+    "to": "if (false) {"
+  },
+  {
+    "name": "descriptions asked each time",
+    "file": "src/api/board.js",
+    "from": "mono - last.mono < DESCRIPTION_MAX_AGE_MS",
+    "to": "false"
+  },
+  {
+    "name": "a future alerts header trusted",
+    "file": "src/api/lines.js",
+    "from": "-age > FUTURE_FEED_SECONDS",
+    "to": "false"
+  },
+  {
+    "name": "a stale alerts header trusted",
+    "file": "src/api/lines.js",
+    "from": "age > NETWORK.alerts.staleSeconds",
+    "to": "false"
+  },
+  {
+    "name": "untrusted headers never fail",
+    "file": "src/api/lines.js",
+    "from": "untrustedHeaderReads >= UNTRUSTED_HEADER_READS",
+    "to": "false"
+  },
+  {
+    "name": "untrusted headers never forgotten",
+    "file": "src/api/lines.js",
+    "from": "  untrustedHeaderReads = 0;\n  const status",
+    "to": "  const status"
+  },
+  {
+    "name": "an empty alerts feed is no alert",
+    "file": "src/api/lines.js",
+    "from": "if (!buffer || buffer.length === 0) throw",
+    "to": "if (false) throw"
+  },
+  {
+    "name": "an alerts feed without a date is no alert",
+    "file": "src/api/lines.js",
+    "from": "!Number.isInteger(feed.timestamp) || feed.timestamp <= 0",
+    "to": "false"
+  },
+  {
+    "name": "an unknown line dropped",
+    "file": "src/api/lines.js",
+    "from": "return kind ? [kind] : all;",
+    "to": "return kind ? [kind] : [];"
+  },
+  {
+    "name": "an alert without a line dropped",
+    "file": "src/api/lines.js",
+    "from": "if (named.length === 0) return new Set(all);",
+    "to": "if (named.length === 0) return new Set();"
+  },
+  {
+    "name": "every alert counts for both",
+    "file": "src/api/lines.js",
+    "from": "return kind ? [kind] : all;",
+    "to": "return all;"
+  },
+  {
+    "name": "alert texts of any length",
+    "file": "src/api/text.js",
+    "from": "    .slice(0, MAX_TEXT)\n",
+    "to": ""
+  },
+  {
+    "name": "HTML tags kept",
+    "file": "src/api/text.js",
+    "from": "    .replace(/<[^<>]*>/g, '')\n",
+    "to": ""
+  },
+  {
+    "name": "HTML entities kept",
+    "file": "src/api/text.js",
+    "from": "    .replace(/&(#?\\w+);/g, readEntity)\n",
+    "to": ""
+  },
+  {
+    "name": "departures interval under 30 s accepted",
+    "file": "src/config.js",
+    "from": "export const MIN_POLL_FREQUENCY = 30;",
+    "to": "export const MIN_POLL_FREQUENCY = 5;"
+  },
+  {
+    "name": "alerts interval under 60 s accepted",
+    "file": "src/config.js",
+    "from": "      MIN_LINES_POLL_FREQUENCY,\n",
+    "to": ""
+  },
+  {
+    "name": "the limit of the API ignored with many stops",
+    "file": "src/config.js",
+    "from": "(stops * 60) / MAX_BOARDS_PER_MINUTE",
+    "to": "0"
+  },
+  {
+    "name": "the created stops not counted",
+    "file": "src/devices/index.js",
+    "from": "createStopBlueprint(stop, created.length)",
+    "to": "createStopBlueprint(stop)"
+  },
+  {
+    "name": "a stop never served suggested",
+    "file": "src/devices/suggestions.js",
+    "from": "    if (description?.routes.length === 0) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a server down asked for each suggestion",
+    "file": "src/devices/suggestions.js",
+    "from": "    if (!description) answering = false;\n",
+    "to": ""
+  },
+  {
+    "name": "a server down asked for each search result",
+    "file": "src/devices/index.js",
+    "from": "      if (!description) answering = false;\n",
+    "to": ""
+  },
+  {
+    "name": "a scene reads one line on the short board",
+    "file": "src/scenes/actions.js",
+    "from": "blueprint.read(config, { route })",
+    "to": "blueprint.read(config)"
+  },
+  {
+    "name": "a line outside the filter of the device read",
+    "file": "src/devices/stop.js",
+    "from": "stop.routes.length > 0 && !stop.routes.includes(route)",
+    "to": "false"
+  },
+  {
+    "name": "the message kept during an outage",
+    "file": "src/devices/stop.js",
+    "from": "{ device_feature_external_id: ids.feature(MESSAGE_FEATURE), text: '' }",
+    "to": "{ device_feature_external_id: ids.feature(MESSAGE_FEATURE), text: 'old' }"
+  },
+  {
+    "name": "a technical stop in the table",
+    "file": "scripts/update-stops.mjs",
+    "from": "!stop.technical && ",
+    "to": ""
+  },
+  {
+    "name": "a third text in a card, dropped by the core",
+    "file": "src/widgets/index.js",
+    "from": "  } else if (scheduled) {",
+    "to": "  }\n  if (scheduled) {"
+  }
+]

@@ -1,77 +1,111 @@
-import { test } from 'node:test';
+// -----------------------------------------------------------------------------
+// Dashboard widgets: every content must pass the SDK's own validator (the
+// vocabulary and the budget the core enforces), and no failure may reach the
+// dashboard as an exception.
+// -----------------------------------------------------------------------------
+
+import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateWidgetContent } from '@gladysassistant/integration-sdk';
-import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { buildDiscoveredDevices } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
-import { DEMO_STATUS_WIDGET, WIDGETS, refreshWidgets } from '../src/widgets.js';
+import { createFakeGladys } from './helpers/fakeGladys.js';
+import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
+import {
+  ALERTS,
+  alertsFeed,
+  board,
+  boardAnswer,
+  forgetAll,
+  lineAlert,
+  UNKNOWN_STOP,
+} from './helpers/fixtures.js';
 import { normalizeConfig } from '../src/config.js';
+import { departuresContent, truncate, WIDGETS } from '../src/widgets/index.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig();
-const demoStatus = WIDGETS[DEMO_STATUS_WIDGET];
+const config = normalizeConfig({ stops: '11511', language: 'fr' });
+const settings = { stop: 'transit-stop:11511' };
+const ofType = (content, type) => content.components.filter((one) => one.type === type);
+const texts = (content) => ofType(content, 'text').map((one) => one.text);
 
-// What the SDK passes to onWidgetGet, plus the config index.js adds.
-const getContent = (cfg = config) =>
-  demoStatus.get(gladys, { settings: {}, language: 'en', units: 'metric', config: cfg });
+/** Ask a widget, and check its content as the SDK does. */
+async function show(key, request, options) {
+  const content = await WIDGETS[key](createFakeGladys(), { config, ...request }, options);
+  assert.deepEqual(validateWidgetContent(content), []);
+  return content;
+}
 
-test('the demo_status content is rendered exactly as sent', async () => {
-  // [] = nothing the core would drop, truncate or trim to the content budget.
-  assert.deepEqual(validateWidgetContent(await getContent()), []);
+beforeEach(() => forgetAll());
+afterEach(() => restoreFetch());
+
+test('the departures: capped, late in orange, scheduled in grey, the message below', async () => {
+  const departures = Array.from({ length: 12 }, (_, index) => ({
+    minutes: 1.1 + index * 4,
+    delay: index === 3 ? 600 : index === 5 ? null : 0,
+  }));
+  stubFetch({
+    [board('11511')]: boardAnswer(Date.now(), departures, { messages: ['Objazd linii 75.'] }),
+  });
+  const content = await show('departures', { settings });
+  const [{ items }] = ofType(content, 'status');
+  assert.equal(items.length, 8);
+  assert.equal(items.filter((item) => item.color === 'warning').length, 1);
+  const scheduled = items.filter((item) => item.color === 'neutral');
+  assert.equal(scheduled.length, 1);
+  assert.match(scheduled[0].value, /^~\d+ min$/);
+  assert.equal(texts(content).at(-1), 'Objazd linii 75.');
+  // Without a message, the legend of the "~".
+  forgetAll();
+  stubFetch({ [board('11511')]: boardAnswer(Date.now(), departures) });
+  assert.equal(texts(await show('departures', { settings })).at(-1).fr, '~ horaire prévu.');
 });
 
-test('the degraded plug connection content is valid too', async () => {
-  simulateLanSession(false);
-  try {
-    const content = await getContent();
-    assert.deepEqual(validateWidgetContent(content), []);
-    const status = content.components.find((component) => component.type === 'status');
-    assert.ok(
-      status.items.some((item) => item.color === 'warning'),
-      'degraded shows a warning',
-    );
-  } finally {
-    simulateLanSession(true);
-  }
+test('an empty board says so, with the message that may explain it', () => {
+  const content = departuresContent('Arrêt', { departures: [], message: 'Nieczynny.' });
+  assert.deepEqual(validateWidgetContent(content), []);
+  assert.equal(content.components[1].text.fr, 'Aucun passage à venir. Nieczynny.');
+  const long = departuresContent('Arrêt', { departures: [], message: 'słowo '.repeat(80) });
+  assert.deepEqual(validateWidgetContent(long), []);
 });
 
-test('the live tiles reference features the integration publishes', async () => {
-  const featureIds = new Set(
-    buildDiscoveredDevices(gladys, config).flatMap((device) =>
-      device.features.map((feature) => feature.external_id),
-    ),
+test('the network: a row per kind, the message of what is not normal', async () => {
+  stubFetch({ [ALERTS]: alertsFeed([lineAlert('tram')]) });
+  const content = await show('line_status', {});
+  const items = ofType(content, 'status').flatMap((one) => one.items);
+  assert.deepEqual(
+    items.map((item) => item.color),
+    ['danger', 'success'],
   );
-  const liveTiles = (await getContent()).components.filter((c) => c.device_feature);
-  assert.ok(liveTiles.length > 0, 'the template demonstrates a device-bound tile');
-  for (const tile of liveTiles) {
-    assert.ok(featureIds.has(tile.device_feature), `unknown feature ${tile.device_feature}`);
-  }
+  assert.equal(texts(content).at(-1).fr, 'Tramways : 3: Tramwaje nie kursują.');
+  // Both disrupted, with long messages: still one text, both told.
+  forgetAll();
+  const long = 'Remont. '.repeat(60);
+  stubFetch({ [ALERTS]: alertsFeed([lineAlert('tram', long), lineAlert('bus', long)]) });
+  assert.match(texts(await show('line_status', {})).at(-1).en, /^Trams: 3: .*… · Buses: 75: .*…$/);
 });
 
-test('every button action of the content is handled and answers a short toast', async () => {
-  const buttons = (await getContent()).components.filter((c) => c.type === 'button' && c.action);
-  assert.ok(buttons.length > 0, 'the template demonstrates a widget action');
-  for (const { action } of buttons) {
-    const message = await demoStatus.action(gladys, {
-      actionKey: action.key,
-      params: action.params ?? {},
-      settings: {},
-      config,
-    });
-    assert.ok(message.en, 'the toast carries at least the mandatory `en` text');
-    assert.ok(message.en.length <= 200, 'toasts are capped at 200 characters');
-  }
+test('failures become a card that says what is wrong', async () => {
+  const problem = async (request, key = 'departures') => {
+    const content = await show(key, request);
+    return texts(content)[0].fr;
+  };
+  stubFetch({ [board('11511')]: UNKNOWN_STOP });
+  assert.match(await problem({ settings }), /L’arrêt 11511 n’existe pas/);
+  forgetAll();
+  stubFetch({ [board('11511')]: { status: 403, body: '' } });
+  assert.match(await problem({ settings }), /ne peuvent? pas être lus|pas pu être lu/);
+  assert.match(await problem({ settings: {} }), /Choisissez un arrêt/);
+  const off = normalizeConfig({ watch_lines: false });
+  assert.match(await problem({ config: off }, 'line_status'), /n’est pas surveillé/);
 });
 
-test('an unknown widget action fails, so the user sees the error', async () => {
-  await assert.rejects(
-    demoStatus.action(gladys, { actionKey: 'unknown', params: {}, settings: {}, config }),
-    /Unknown widget action/,
-  );
+test('a slow API gets a loading card rather than a dashboard error', async () => {
+  // An answer that comes, but long after the card's deadline.
+  globalThis.fetch = () =>
+    new Promise((resolve) => setTimeout(() => resolve(new Response('', { status: 503 })), 100));
+  const content = await show('departures', { settings }, { deadlineMs: 10 });
+  assert.match(content.components[0].text.en, /longer than usual/);
 });
 
-test('refreshWidgets nudges every widget', () => {
-  const fresh = createFakeGladys();
-  refreshWidgets(fresh);
-  assert.deepEqual(fresh.fake.widgetRefreshes, Object.keys(WIDGETS));
+test('truncate', () => {
+  assert.equal(truncate('abc', 5), 'abc');
+  assert.equal(truncate('abcdef', 5), 'abcd…');
 });

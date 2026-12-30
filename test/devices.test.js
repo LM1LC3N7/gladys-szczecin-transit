@@ -1,272 +1,203 @@
-import { test } from 'node:test';
+// -----------------------------------------------------------------------------
+// Devices: discovery payloads, polling, publication, manifest actions.
+// -----------------------------------------------------------------------------
+
+import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { createFakeGladys } from './helpers/fakeGladys.js';
+import { assertCoreDevice } from './helpers/coreFeature.js';
+import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 import {
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_FEATURE_TYPES,
-  DEVICE_POLL_FREQUENCIES,
-  DEVICE_TRANSPORTS,
-} from '@gladysassistant/integration-sdk';
-import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
+  ALERTS,
+  alertsFeed,
+  board,
+  boardAnswer,
+  forgetAll,
+  lineAlert,
+} from './helpers/fixtures.js';
+import { GLADYS_POLL_FREQUENCIES_MS, normalizeConfig } from '../src/config.js';
 import {
-  DEVICE_BLUEPRINTS,
+  ACTIONS,
+  buildBlueprints,
   buildDiscoveredDevices,
-  buildTransportEntries,
-  createPoller,
-  findBlueprintByDevice,
-  identifyDevice,
+  DeviceSelectionError,
+  findSelectedBlueprint,
+  linesBlueprint,
+  pollDevice,
+  refreshDeviceNow,
 } from '../src/devices/index.js';
-import { simulateLanSession } from '../src/devices/plug.js';
-import { normalizeConfig } from '../src/config.js';
+import { clearBoards } from '../src/api/board.js';
+import { formatSummary, NO_DEPARTURE_MINUTES } from '../src/devices/stop.js';
 
-const gladys = createFakeGladys();
-const config = normalizeConfig();
-
-test('every blueprint exposes the required shape', () => {
-  for (const bp of DEVICE_BLUEPRINTS) {
-    assert.equal(typeof bp.key, 'string', 'key must be a string');
-    assert.equal(typeof bp.deviceExternalId, 'function', 'deviceExternalId must be a function');
-    assert.equal(typeof bp.buildDevice, 'function', 'buildDevice must be a function');
-  }
+const STOP = 'transit-stop:11511';
+const config = normalizeConfig({
+  stops: '11511, 20111@8:Tram to work',
+  max_departures: 2,
+  language: 'fr',
 });
 
-test('buildDiscoveredDevices returns one payload per blueprint', () => {
-  const devices = buildDiscoveredDevices(gladys, config);
-  assert.equal(devices.length, DEVICE_BLUEPRINTS.length);
-  for (const device of devices) {
-    assert.equal(typeof device.name, 'string');
-    assert.ok(device.external_id, 'each device has an external_id');
-    assert.ok(Array.isArray(device.features) && device.features.length > 0);
-  }
-});
-
-test('Gladys accepts the discovery payload', async () => {
-  // The SDK fake checks the payload like the host API does: external_id
-  // prefix, known category/type/unit, poll_frequency... A refusal is a 400
-  // for the WHOLE list, so no device would show up in the Discovery tab.
-  // Since SDK 0.16.1 it also refuses a feature missing a column Gladys needs
-  // to create it (see the next test).
-  const fresh = createFakeGladys();
-  await fresh.publishDiscoveredDevices(buildDiscoveredDevices(fresh, config));
-  assert.equal(fresh.fake.discoveredDevices.length, DEVICE_BLUEPRINTS.length);
-});
-
-test('every feature carries the columns Gladys needs to create it', () => {
-  // Gladys stores these columns NOT NULL, without a default. The discovery
-  // publication does not check them on every core: a missing one then fails
-  // only when the user clicks "Add", with an HTTP 422 such as
-  // "t_device_feature.min cannot be null". The SDK fake refuses it on
-  // publication (previous test); this one names the faulty feature, and also
-  // checks that min does not exceed max, which the fake leaves alone.
-  for (const device of buildDiscoveredDevices(gladys, config)) {
-    for (const feature of device.features) {
-      const where = `${device.name} / ${feature.name ?? feature.external_id}`;
-      assert.ok(typeof feature.name === 'string' && feature.name.length > 0, `${where}: name`);
-      assert.ok(Number.isFinite(feature.min), `${where}: min must be a finite number`);
-      assert.ok(Number.isFinite(feature.max), `${where}: max must be a finite number`);
-      assert.ok(feature.min <= feature.max, `${where}: min must not exceed max`);
-      assert.equal(typeof feature.read_only, 'boolean', `${where}: read_only`);
-      assert.equal(typeof feature.has_feedback, 'boolean', `${where}: has_feedback`);
-    }
-  }
-});
-
-test('Gladys polls exactly the devices that implement onPoll', () => {
-  // A device carrying a `poll_frequency` is polled: a recent core sets
-  // `should_poll: true` on it by itself, an older one needs it explicit, and
-  // an explicit `should_poll: false` is never polled on either.
-  const frequencies = Object.values(DEVICE_POLL_FREQUENCIES);
-  for (const bp of DEVICE_BLUEPRINTS) {
-    const device = bp.buildDevice(gladys, config);
-    if (typeof bp.onPoll === 'function') {
-      assert.ok(frequencies.includes(device.poll_frequency), `${bp.key}: invalid poll_frequency`);
-      assert.equal(
-        device.should_poll,
-        true,
-        `${bp.key}: the older cores poll only with should_poll`,
-      );
-    } else {
-      assert.ok(
-        device.poll_frequency === undefined || device.should_poll === false,
-        `${bp.key}: polled for nothing`,
-      );
-    }
-  }
-});
-
-test('the poller reads a device at the refresh interval of the config', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
-  const fresh = createFakeGladys();
-  const pollDevice = createPoller();
-  const plug = {
-    external_id: DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug').deviceExternalId(fresh),
+function routes(extra = {}) {
+  return {
+    [board('11511')]: boardAnswer(Date.now(), [{ minutes: 3.1 }], { messages: ['Objazd.'] }),
+    [board('20111')]: boardAnswer(Date.now(), [
+      { minutes: 2.5, line: '10' },
+      { minutes: 5.5, line: '8' },
+    ]),
+    [ALERTS]: alertsFeed([lineAlert('tram')]),
+    ...extra,
   };
-  const everyFiveMinutes = normalizeConfig({ poll_frequency: 300 });
-
-  assert.equal(await pollDevice(fresh, plug, everyFiveMinutes), true, 'the first poll reads');
-  for (let minute = 1; minute < 5; minute += 1) {
-    t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES);
-    assert.equal(
-      await pollDevice(fresh, plug, everyFiveMinutes),
-      false,
-      `skipped at ${minute} min`,
-    );
-  }
-  // Gladys' tick may land a little early: the read is still due.
-  t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES - 50);
-  assert.equal(await pollDevice(fresh, plug, everyFiveMinutes), true, 'read again at 5 min');
-});
-
-test('the poller retries a failed read at the next poll', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
-  const pollDevice = createPoller();
-  const station = {
-    external_id: DEVICE_BLUEPRINTS.find((bp) => bp.key === 'weather-station').deviceExternalId(
-      gladys,
-    ),
-  };
-  t.mock.method(globalThis, 'fetch', async () => {
-    throw new Error('network down');
-  });
-  await assert.rejects(pollDevice(gladys, station, config), /network down/);
-
-  globalThis.fetch.mock.mockImplementation(async () => ({
-    ok: true,
-    json: async () => ({ current: { temperature_2m: 21.4, relative_humidity_2m: 55 } }),
-  }));
-  t.mock.timers.tick(DEVICE_POLL_FREQUENCIES.EVERY_MINUTES);
-  assert.equal(await pollDevice(gladys, station, config), true, 'not delayed by the failure');
-  assert.equal(gladys.fake.lastState(`${station.external_id}:temperature`), 21.4);
-});
-
-test('the poller ignores a device that has nothing to poll', async () => {
-  const pollDevice = createPoller();
-  const switchId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'switch').deviceExternalId(gladys);
-  assert.equal(await pollDevice(gladys, { external_id: switchId }, config), false);
-  assert.equal(await pollDevice(gladys, { external_id: 'does-not-exist' }, config), false);
-});
-
-test('an idle plug publishes its 0 W once, then only as a heartbeat', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'] });
-  const fresh = createFakeGladys();
-  const plug = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug');
-  await plug.onPoll(fresh, config);
-  await plug.onPoll(fresh, config);
-  assert.equal(fresh.fake.states.length, 1, 'an unchanged value is not sent again');
-  t.mock.timers.tick(30 * 60 * 1000);
-  await plug.onPoll(fresh, config);
-  assert.equal(fresh.fake.states.length, 2, 're-sent after 30 minutes');
-});
-
-test('device external_ids are unique across the catalog', () => {
-  const devices = buildDiscoveredDevices(gladys, config);
-  const ids = devices.map((d) => d.external_id);
-  assert.equal(new Set(ids).size, ids.length, 'no two devices may share an external_id');
-});
-
-test('findBlueprintByDevice routes an external_id back to its owner blueprint', () => {
-  for (const bp of DEVICE_BLUEPRINTS) {
-    const external_id = bp.deviceExternalId(gladys);
-    const found = findBlueprintByDevice(gladys, { external_id });
-    assert.equal(found, bp);
-  }
-});
-
-test('findBlueprintByDevice returns undefined for an unknown device', () => {
-  const found = findBlueprintByDevice(gladys, { external_id: 'does-not-exist' });
-  assert.equal(found, undefined);
-});
-
-test('manifest action keys are unique across blueprints', () => {
-  const keys = DEVICE_BLUEPRINTS.flatMap((bp) => Object.keys(bp.actions ?? {}));
-  assert.equal(new Set(keys).size, keys.length, 'no two blueprints may register the same action');
-});
-
-test('the camera declares a camera/image feature', () => {
-  const cameraBlueprint = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'camera');
-  const device = cameraBlueprint.buildDevice(gladys, config);
-  const imageFeature = device.features.find((f) => f.category === DEVICE_FEATURE_CATEGORIES.CAMERA);
-  assert.ok(imageFeature, 'the camera must carry a camera feature');
-  assert.equal(imageFeature.type, DEVICE_FEATURE_TYPES.CAMERA.IMAGE);
-  assert.equal(imageFeature.read_only, true);
-});
-
-test('onGetImage resolves a base64 JPEG under the 150 KB limit', async () => {
-  const cameraBlueprint = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'camera');
-  const image = await cameraBlueprint.onGetImage(gladys, {
-    device: { external_id: cameraBlueprint.deviceExternalId(gladys) },
-    config,
-  });
-  assert.match(image, /^image\/jpg;base64,/);
-  assert.ok(image.length <= 150 * 1024, 'the image must stay under 150 KB');
-});
-
-test('buildTransportEntries reports one valid entry per dual-channel device', () => {
-  const entries = buildTransportEntries(gladys, config);
-  assert.ok(entries.length > 0, 'the demo plug reports its transport');
-  const validValues = Object.values(DEVICE_TRANSPORTS);
-  for (const entry of entries) {
-    assert.ok(entry.external_id, 'each entry targets a device external_id');
-    assert.ok(validValues.includes(entry.transport), `invalid transport: ${entry.transport}`);
-  }
-});
-
-test('the demo plug honors the GLADYS_PREFER_LOCAL preference', () => {
-  const local = buildTransportEntries(gladys, normalizeConfig({ GLADYS_PREFER_LOCAL: true }));
-  const cloud = buildTransportEntries(gladys, normalizeConfig({ GLADYS_PREFER_LOCAL: false }));
-  const plugId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug').deviceExternalId(gladys);
-  assert.equal(local.find((e) => e.external_id === plugId).transport, DEVICE_TRANSPORTS.LOCAL);
-  assert.equal(cloud.find((e) => e.external_id === plugId).transport, DEVICE_TRANSPORTS.CLOUD);
-});
-
-test('nominal transport entries never carry a leftover degraded flag', () => {
-  const entries = buildTransportEntries(gladys, config);
-  for (const entry of entries) {
-    assert.equal(entry.degraded, undefined, 'nominal entries must clear the degraded state');
-  }
-});
-
-test('the plug reports a degraded cloud fallback when the LAN session is refused', () => {
-  const plugId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'plug').deviceExternalId(gladys);
-  simulateLanSession(false);
-  try {
-    const entries = buildTransportEntries(gladys, normalizeConfig({ GLADYS_PREFER_LOCAL: true }));
-    const entry = entries.find((e) => e.external_id === plugId);
-    assert.equal(entry.transport, DEVICE_TRANSPORTS.CLOUD, 'falls back to cloud');
-    assert.equal(entry.degraded, true, 'the fallback is flagged degraded');
-    assert.ok(entry.message.en, 'the reason carries at least the mandatory `en` text');
-    assert.ok(entry.message.en.length <= 200, 'tooltip messages are capped at 200 characters');
-  } finally {
-    simulateLanSession(true);
-  }
-});
-
-test('identifyDevice signals a device that implements identify', async () => {
-  const lightId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'light').deviceExternalId(gladys);
-  const message = await identifyDevice(gladys, lightId, config);
-  assert.match(message.en, /signalling/);
-  assert.ok(message.fr, 'the message is multi-language');
-});
-
-test('identifyDevice explains when the device has no way to signal itself', async () => {
-  const weatherId = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'weather-station').deviceExternalId(
-    gladys,
+}
+/** What each feature last received. */
+const shown = (gladys) =>
+  Object.fromEntries(
+    gladys.published.map((entry) => [entry.featureExternalId, entry.state ?? entry.text]),
   );
-  const message = await identifyDevice(gladys, weatherId, config);
-  assert.match(message.en, /no way to signal/);
+
+beforeEach(() => forgetAll());
+afterEach(() => restoreFetch());
+
+test('one device per watched stop, and one for the network', () => {
+  const devices = buildDiscoveredDevices(createFakeGladys(), config);
+  assert.deepEqual(
+    devices.map((device) => [device.external_id, device.name]),
+    [
+      ['transit-lines:network', 'Szczecin – Réseau'],
+      [STOP, 'Szczecin – Plac Rodła 11511'],
+      ['transit-stop:20111@8', 'Tram to work'],
+    ],
+  );
 });
 
-test('the test_weather action returns a multi-language message', async () => {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    ok: true,
-    json: async () => ({ current: { temperature_2m: 21.4, relative_humidity_2m: 55 } }),
-  });
-  try {
-    const weatherStation = DEVICE_BLUEPRINTS.find((bp) => bp.key === 'weather-station');
-    const message = await weatherStation.actions.test_weather(gladys, { fields: {}, config });
-    assert.match(message.en, /21\.4/);
-    assert.match(message.fr, /21\.4/);
-  } finally {
-    globalThis.fetch = realFetch;
+test('every device of every size is one the core accepts, in both languages', () => {
+  const gladys = createFakeGladys();
+  let features = 0;
+  for (const language of ['en', 'fr']) {
+    for (let max = 1; max <= 5; max += 1) {
+      const cfg = normalizeConfig({ ...config, max_departures: max, language });
+      for (const device of buildDiscoveredDevices(gladys, cfg)) {
+        assert.ok(GLADYS_POLL_FREQUENCIES_MS.includes(device.poll_frequency), device.name);
+        assert.equal(device.should_poll, true);
+        assert.ok(device.features.every((feature) => feature.read_only === true));
+        const ids = new Set(device.features.map((feature) => feature.external_id));
+        assert.equal(ids.size, device.features.length);
+        features += assertCoreDevice(device, `${device.name} ${max} ${language}`);
+      }
+    }
   }
+  // Per language: two stops of 2 x max + 2 features, the network of 4.
+  assert.equal(features, 2 * (2 * (4 + 6 + 8 + 10 + 12) + 5 * 4));
+});
+
+test('polling a stop publishes the board, its message, and 999 for what is missing', async () => {
+  stubFetch(routes());
+  const gladys = createFakeGladys();
+  await pollDevice(gladys, { external_id: STOP }, config);
+  assert.deepEqual(shown(gladys), {
+    [`${STOP}:departure_1`]: 3,
+    [`${STOP}:departure_1_route`]: '75',
+    [`${STOP}:departure_2`]: NO_DEPARTURE_MINUTES,
+    [`${STOP}:departure_2_route`]: '',
+    [`${STOP}:departures`]: '75 3 min',
+    [`${STOP}:message`]: 'Objazd.',
+  });
+});
+
+test('polling the network publishes the status and the message of each kind', async () => {
+  stubFetch(routes());
+  const gladys = createFakeGladys();
+  await pollDevice(gladys, { external_id: 'transit-lines:network' }, config);
+  assert.deepEqual(shown(gladys), {
+    'transit-lines:network:line_tram_status': 'Perturbé',
+    'transit-lines:network:line_tram_message': '3: Tramwaje nie kursują.',
+    'transit-lines:network:line_bus_status': 'Normal',
+    'transit-lines:network:line_bus_message': '',
+  });
+});
+
+test('the ticks inside the refresh interval do not read the board again', async () => {
+  const calls = stubFetch(routes());
+  const gladys = createFakeGladys();
+  await pollDevice(gladys, { external_id: STOP }, config);
+  clearBoards();
+  await pollDevice(gladys, { external_id: STOP }, config);
+  assert.equal(calls.length, 1);
+  // A device just created is read right away, whole.
+  const before = gladys.published.length;
+  await refreshDeviceNow(gladys, { external_id: STOP }, config);
+  assert.equal(calls.length, 2);
+  assert.equal(gladys.published.length - before, 6);
+});
+
+test('a created device keeps refreshing once it is neither typed nor suggested', async () => {
+  stubFetch(routes());
+  const gladys = createFakeGladys();
+  const empty = normalizeConfig({ watch_lines: false });
+  const id = 'transit-stop:20111@8';
+  gladys.devices = [
+    {
+      external_id: id,
+      name: 'Tram to work',
+      params: [
+        { name: 'stop_code', value: '20111' },
+        { name: 'routes', value: '8' },
+      ],
+    },
+  ];
+  assert.deepEqual(
+    buildDiscoveredDevices(gladys, empty).map((device) => device.external_id),
+    [id],
+  );
+  await pollDevice(gladys, { external_id: id }, empty);
+  assert.equal(shown(gladys)[`${id}:departure_1`], 5);
+});
+
+test('many created stops share the limit of the API: a longer interval', () => {
+  const gladys = createFakeGladys();
+  const cfg = normalizeConfig({ stops: '11511', departures_poll_frequency: 30 });
+  const interval = () => buildBlueprints(gladys, cfg).at(-1).pollIntervalMs(cfg);
+  assert.equal(interval(), 30_000);
+  gladys.devices = Array.from({ length: 40 }, (_, index) => ({
+    external_id: `transit-stop:${20000 + index}`,
+    params: [{ name: 'stop_code', value: String(20000 + index) }],
+  }));
+  assert.equal(interval(), 48_000);
+});
+
+test('a scene or a widget without a usable device says what to do', () => {
+  const gladys = createFakeGladys();
+  assert.throws(
+    () => findSelectedBlueprint(gladys, undefined, config, 'transit-stop'),
+    DeviceSelectionError,
+  );
+  assert.throws(
+    () => findSelectedBlueprint(gladys, 'transit-lines:network', config, 'transit-stop'),
+    DeviceSelectionError,
+  );
+  assert.throws(
+    () => linesBlueprint(normalizeConfig({ watch_lines: false })),
+    (err) => /not watched/.test(err.userMessage.en),
+  );
+});
+
+test('the summary: "~" for a scheduled time', () => {
+  const departures = [
+    { route: '3', minutes: 0, realtime: true },
+    { route: '75', minutes: 14, realtime: false },
+  ];
+  assert.match(formatSummary(departures, 'en'), /^3 0 min · 75 ~14 min$/);
+});
+
+test('search_stops lists the numbers with the directions of their lines', async () => {
+  stubFetch({ '/departure-boards/': boardAnswer(Date.now(), [{}]) });
+  const search = (query) => ACTIONS.search_stops(createFakeGladys(), { fields: { query }, config });
+  const message = await search('plac rodla');
+  assert.match(message.fr, /^Collez un numéro dans « Arrêts »/);
+  assert.match(message.fr, /^11511 — Plac Rodła \(75 → Osiedle Zawadzkiego\)$/m);
+  assert.match((await search('zzzz qqqq')).en, /No stop matches "zzzz qqqq"/);
+  assert.match((await search('a')).en, /at least 2 characters/);
+  // A server down is asked once, and the stops are still listed.
+  forgetAll();
+  const calls = stubFetch({ '/departure-boards/': { status: 503, body: '' } });
+  assert.match((await search('plac rodla')).en, /^11511 — Plac Rodła$/m);
+  assert.equal(calls.length, 1);
 });

@@ -1,61 +1,157 @@
-# Demo Devices Template
+# Szczecin Transit
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+The **next bus and tram departures** in real time and the **status of the
+tram and bus network** near your home in Szczecin (Poland), in Gladys.
 
-## What you get
+Unofficial integration: it is not affiliated with, nor endorsed by, Zarząd
+Dróg i Transportu Miejskiego w Szczecinie (ZDiTM), the City of Szczecin or the
+companies that run the vehicles. It carries no logo, and its names do not use
+these brands (devices start with **Szczecin –**).
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+It was tested against the live open data, never in a real home: tell us on
+the Gladys forum how it behaves for you.
 
-## Configuration
+## Get started in 3 steps
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+No technical knowledge is needed: there is **no account to create, no key**.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+1. **Check the address of your house in Gladys**: _Settings → Houses_. The
+   house must have a position on the map. The integration uses it to find the
+   stops near you. The position stays in your Gladys.
+2. **Install the integration** from the integration catalog, and accept the
+   access to the house location. Open its configuration page and press
+   **Save**, without filling anything in.
+3. Open the **Discover** tab of the integration. The 3 stops closest to your
+   home are offered there, with the direction of their lines, e.g. "Szczecin –
+   Plac Rodła (107 → Police Rynek)", as well as the **Szczecin – Network**
+   device. Press **Add** on each one you want.
 
-## Actions
+That's it. You now get the **next departures** at each stop and the status of
+the trams and of the buses.
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+The message at the top of the configuration page tells you what to do next.
+You can rename the devices freely in Gladys.
+
+### Showing the departures on the dashboard
+
+1. Open the dashboard, then press **Edit**.
+2. Add a widget and choose **Szczecin departures**.
+3. Choose the stop, then save.
+
+The **Szczecin network status** widget is added the same way.
+
+Departures tracked in real time are green, orange when they are late.
+Scheduled times carry a **~** and are grey: "~12 min" means "scheduled in 12
+minutes".
+
+## Watching other stops (work, school…)
+
+1. At the bottom of the configuration page, press **Find a stop**. Type the
+   name of the stop, e.g. "Plac Rodła" or "brama portowa" (the Polish letters
+   are optional).
+2. The answer lists the stops with their number and the direction of their
+   lines, e.g. `11511 — Plac Rodła (107 → Police Rynek)`.
+3. Copy the number (`11511`) in **Stops**, save, then add the stop in the
+   **Discover** tab.
+
+The 5-digit number is also written on the sign of the stop. The stops of one
+name are its directions and platforms: pick the one you board at.
+
+### Going further
+
+The **Stops** field accepts several numbers separated by commas, a line filter
+after `@` and a name after `:`.
+
+| Entry                  | Meaning                             |
+| ---------------------- | ----------------------------------- |
+| `11511`                | every line calling at stop 11511    |
+| `20111@8`              | line 8 only                         |
+| `20111@8\|10`          | lines 8 and 10                      |
+| `20111@8:Tram to work` | line 8, displayed as "Tram to work" |
+
+## What each device holds
+
+**Stop:**
+
+- **Next departure**, **Departure 2**…: the minutes to wait. 999 means no
+  departure in the next 22 hours, or no data right now.
+- **Next departure route**…: the line ("3", "75").
+- **Next departures**: a summary, e.g. `75 3 min · 107 ~11 min`.
+- **Stop message**: what the operator writes on the sign of the stop (a
+  detour, a closed street), in Polish. Empty most of the time.
+
+**Network:** for the **trams** and for the **buses**, a **status** (`Normal`,
+`Disrupted`, `Notice` or `Unknown`) and the **message** of the alerts, with the
+numbers of the lines in front. The operator writes it in Polish and often in
+English: with Gladys in French, the English text is shown.
+
+No service, reduced service, major delays or a severe alert are a disruption;
+any other announcement (a detour, a moved stop) is a notice. An alert about
+stops or single trips only is a notice. An alert that names no line counts for
+both the trams and the buses. Accessibility alerts are left out.
+
+## Where the data comes from
+
+- **Departures**: the open departure boards of the city, one read per stop
+  and per interval (a minute by default, 30 seconds at the shortest). The
+  servers accept 100 requests a minute from one home: with more than 25
+  stops the interval gets longer by itself, to stay at half of that.
+- **Lines that come rarely**: the board of a busy stop only covers the next
+  half hour or hour. When the line you want is not on it, the integration
+  reads the departures of the next 22 hours, every 15 minutes at most. A time
+  taken from there may be up to 15 minutes old.
+- **Network status**: the open service alerts, every 5 minutes by default
+  (60 seconds at the shortest).
+
+A departure whose announced delay makes no sense (more than 2 hours late, or
+15 minutes early) shows its scheduled time. Canceled departures are left out.
+
+When a server is overloaded, does not answer or no longer knows an address,
+the integration leaves it alone for a minute, then 2, 4… up to 6 hours, or as
+long as the server asks. One failed read changes nothing on the devices; after
+3 failed reads in a row (or 5 minutes), they show 999, `Unknown` and “No data
+right now” until the next good read, and the status line of the integration
+says why.
 
 ## Scenes
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
+**Triggers:**
 
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
+- **Departure approaching**: a departure gets under 1, 2, 3, 5, 10 or 15
+  minutes. Example: "when the 75 is 5 minutes away, turn the hall light on".
+- **Network status changed**: the trams or the buses are disrupted, get back
+  to normal, or receive a notice. Example: "if the trams are disrupted, send
+  me a message".
 
-## Dashboard
+**Actions:**
 
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+- **Read the next departures**: e.g. a message every morning "Your 75 comes
+  in {{minutes}} minutes".
+- **Read the network status**: returns the status of the trams or of the
+  buses, the alert message and `normal` (true or false).
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+| Message or symptom                                | What to do                                                                                             |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| "set the address of your house"                   | _Settings → Houses_: place the house on the map, then save the configuration of the integration again. |
+| "Gladys did not share the location of your house" | Reinstall the integration and accept the location access, or type stop numbers.                        |
+| "No Szczecin stop within 600 m of your house"     | Type the stop numbers yourself, with the help of **Find a stop**.                                      |
+| "Stop … does not exist"                           | Check the number with **Find a stop**: 5 digits. The operator may renumber a stop.                     |
+| "The Szczecin open data did not answer well…"     | Nothing to do: the integration tries again by itself at the time shown.                                |
+| "… dated … in the future: check the clock"        | The clock of the machine running Gladys is late: set it to network time.                               |
+| A stop stays at 999                               | No departure in the next 22 hours, or a line filter matching no line of the stop.                      |
+
+## Privacy, data and licences
+
+- The house location is only used to look the nearby stops up, in the stop
+  list shipped with the integration: it is sent nowhere. The numbers of the
+  stops you watch are sent to the open data server, to read their boards.
+- Data: **Source: ZDiTM Szczecin (CC0 1.0)**, from the
+  [open data page](https://www.zditm.szczecin.pl/en/zditm/for-developers) of
+  the city's roads and transport authority, under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The data
+  comes without any guarantee.
+- ZDiTM and its logo are or may be names and trademarks of their owners; this
+  integration is unofficial and uses no logo.
+- Integration code: Apache 2.0 licence.

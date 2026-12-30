@@ -1,67 +1,164 @@
-# Template de démonstration
+# Szczecin Transit
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+Les **prochains passages des bus et des tramways** en temps réel et l’**état
+du réseau** près de chez vous à Szczecin (Pologne), dans Gladys.
 
-## Ce que vous obtenez
+Intégration non officielle : elle n’est ni affiliée à, ni approuvée par Zarząd
+Dróg i Transportu Miejskiego w Szczecinie (ZDiTM), la ville de Szczecin ou les
+entreprises qui font rouler les véhicules. Elle ne porte aucun logo et ses noms
+n’utilisent pas ces marques (les appareils commencent par **Szczecin –**).
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+Elle a été testée sur les vraies données ouvertes, jamais dans un vrai
+logement : dites-nous sur le forum Gladys comment elle se comporte chez vous.
 
-## Configuration
+## Démarrer en 3 étapes
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+Aucune connaissance technique n’est nécessaire : **pas de compte à créer, pas
+de clé**.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+1. **Vérifiez l’adresse de votre maison dans Gladys** : _Paramètres →
+   Maisons_. La maison doit avoir une position sur la carte. L’intégration
+   s’en sert pour trouver les arrêts près de chez vous. La position reste dans
+   votre Gladys.
+2. **Installez l’intégration** depuis le catalogue, et acceptez l’accès à la
+   position de la maison. Ouvrez sa page de configuration et cliquez sur
+   **Enregistrer**, sans rien remplir.
+3. Ouvrez l’onglet **Découverte** de l’intégration. Les 3 arrêts les plus
+   proches y sont proposés, avec la direction de leurs lignes, par exemple
+   « Szczecin – Plac Rodła (107 → Police Rynek) », ainsi que l’appareil
+   **Szczecin – Réseau**. Cliquez sur **Ajouter** sur chacun de ceux que vous
+   voulez.
 
-## Actions
+C’est tout. Vous avez maintenant les **prochains passages** à chaque arrêt et
+l’état des tramways et des bus.
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+Le message en haut de la page de configuration vous dit quoi faire ensuite.
+Vous pouvez renommer librement les appareils dans Gladys.
+
+### Afficher les passages sur le tableau de bord
+
+1. Ouvrez le tableau de bord, puis cliquez sur **Éditer**.
+2. Ajoutez un widget et choisissez **Passages à Szczecin**.
+3. Choisissez l’arrêt, puis enregistrez.
+
+Le widget **État du réseau de Szczecin** s’ajoute de la même façon.
+
+Les passages suivis en temps réel sont en vert, en orange quand ils sont en
+retard. Les horaires prévus portent un **~** et sont en gris : « ~12 min » veut
+dire « prévu dans 12 minutes ».
+
+## Surveiller d’autres arrêts (travail, école…)
+
+1. En bas de la page de configuration, cliquez sur **Chercher un arrêt**. Tapez
+   le nom de l’arrêt, par exemple « Plac Rodła » ou « brama portowa » (les
+   lettres polonaises sont facultatives).
+2. La réponse liste les arrêts avec leur numéro et la direction de leurs
+   lignes, par exemple `11511 — Plac Rodła (107 → Police Rynek)`.
+3. Copiez le numéro (`11511`) dans **Arrêts**, enregistrez, puis ajoutez
+   l’arrêt dans l’onglet **Découverte**.
+
+Le numéro à 5 chiffres est aussi écrit sur le panneau de l’arrêt. Les arrêts
+d’un même nom sont ses directions et ses quais : choisissez celui où vous
+montez.
+
+### Aller plus loin
+
+Le champ **Arrêts** accepte plusieurs numéros séparés par des virgules, un
+filtre de lignes après `@` et un nom après `:`.
+
+| Saisie                    | Signification                            |
+| ------------------------- | ---------------------------------------- |
+| `11511`                   | toutes les lignes de l’arrêt 11511       |
+| `20111@8`                 | la ligne 8 seulement                     |
+| `20111@8\|10`             | les lignes 8 et 10                       |
+| `20111@8:Tram du travail` | la ligne 8, affichée « Tram du travail » |
+
+## Ce que contient chaque appareil
+
+**Arrêt :**
+
+- **Prochain passage**, **Passage 2**… : les minutes d’attente. 999 veut dire
+  aucun passage dans les 22 prochaines heures, ou aucune donnée pour l’instant.
+- **Ligne du prochain passage**… : la ligne (« 3 », « 75 »).
+- **Prochains passages** : un résumé, par exemple `75 3 min · 107 ~11 min`.
+- **Message de l’arrêt** : ce que l’exploitant écrit sur le panneau de l’arrêt
+  (une déviation, une rue fermée), en polonais. Vide la plupart du temps.
+
+**Réseau :** pour les **tramways** et pour les **bus**, un **état** (`Normal`,
+`Perturbé`, `Avis` ou `Inconnu`) et le **message** des alertes, avec les
+numéros des lignes devant. L’exploitant l’écrit en polonais et souvent en
+anglais : avec Gladys en français, c’est le texte anglais qui s’affiche.
+
+Un service interrompu ou réduit, de gros retards ou une alerte grave sont une
+perturbation ; toute autre annonce (une déviation, un arrêt déplacé) est un
+avis. Une alerte qui ne cite que des arrêts ou des courses est un
+avis. Une alerte qui ne cite aucune ligne compte pour les tramways et
+pour les bus. Les alertes d’accessibilité sont laissées de côté.
+
+## D’où viennent les données
+
+- **Passages** : les tableaux de départ ouverts de la ville, une lecture par
+  arrêt et par intervalle (une minute par défaut, 30 secondes au plus court).
+  Les serveurs acceptent 100 requêtes par minute et par foyer : au-delà de 25
+  arrêts, l’intervalle s’allonge tout seul pour rester à la moitié.
+- **Lignes rares** : le tableau d’un arrêt fréquenté ne couvre que la
+  prochaine demi-heure ou la prochaine heure. Quand la ligne voulue n’y est
+  pas, l’intégration lit les passages des 22 prochaines heures, tous les quarts
+  d’heure au plus. Une heure venue de là peut dater de 15 minutes.
+- **État du réseau** : les alertes de service ouvertes, toutes les 5 minutes
+  par défaut (60 secondes au plus court).
+
+Un passage dont le retard annoncé n’a pas de sens (plus de 2 heures de retard,
+ou 15 minutes d’avance) affiche son horaire prévu. Les passages annulés sont
+retirés.
+
+Quand un serveur est surchargé, ne répond pas ou ne connaît plus une adresse,
+l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à 6 heures, ou
+aussi longtemps que le serveur le demande. Une lecture ratée ne change rien aux
+appareils ; après 3 lectures ratées de suite (ou 5 minutes), ils affichent 999,
+`Inconnu` et « Pas de données pour l’instant » jusqu’à la prochaine bonne
+lecture, et la ligne d’état de l’intégration dit pourquoi.
 
 ## Scènes
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
+**Déclencheurs :**
 
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+- **Passage imminent** : un passage arrive à moins de 1, 2, 3, 5, 10 ou 15
+  minutes. Exemple : « quand le 75 est à 5 minutes, allumer l’entrée ».
+- **État du réseau modifié** : les tramways ou les bus sont perturbés,
+  reviennent à la normale ou reçoivent un avis. Exemple : « si les
+  tramways sont perturbés, m’envoyer un message ».
 
-## Tableau de bord
+**Actions :**
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+- **Lire les prochains passages** : par exemple un message chaque matin
+  « Votre 75 passe dans {{minutes}} minutes ».
+- **Lire l’état du réseau** : renvoie l’état des tramways ou des bus, le
+  message de l’alerte et `normal` (vrai ou faux).
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+| Message ou symptôme                                    | Que faire                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| « indiquez l’adresse de votre maison »                 | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration.   |
+| « Gladys n’a pas partagé la position de votre maison » | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des numéros d’arrêt.            |
+| « Aucun arrêt de Szczecin à moins de 600 m »           | Tapez vous-même les numéros, à l’aide de **Chercher un arrêt**.                                        |
+| « L’arrêt … n’existe pas »                             | Vérifiez le numéro avec **Chercher un arrêt** : 5 chiffres. L’exploitant peut renuméroter un arrêt.    |
+| « Les données ouvertes de Szczecin ont mal répondu… »  | Rien à faire : l’intégration réessaie toute seule à l’heure indiquée.                                  |
+| « … daté de … dans le futur : vérifiez l’horloge »     | L’horloge de la machine de Gladys retarde : réglez-la sur l’heure du réseau.                           |
+| Un arrêt reste à 999                                   | Aucun passage dans les 22 prochaines heures, ou un filtre qui ne correspond à aucune ligne de l’arrêt. |
+
+## Vie privée, données et licences
+
+- La position de la maison ne sert qu’à chercher les arrêts proches, dans la
+  liste livrée avec l’intégration : elle n’est envoyée nulle part. Les numéros
+  des arrêts surveillés sont envoyés au serveur des données ouvertes, pour lire
+  leurs tableaux.
+- Données : **Source : ZDiTM Szczecin (CC0 1.0)**, depuis la
+  [page des données ouvertes](https://www.zditm.szczecin.pl/en/zditm/for-developers)
+  de la régie des routes et des transports de la ville, sous
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Les données
+  sont fournies sans aucune garantie.
+- ZDiTM et son logo sont ou peuvent être des noms et des marques de leurs
+  propriétaires ; cette intégration est non officielle et n’utilise aucun logo.
+- Code de l’intégration : licence Apache 2.0.
