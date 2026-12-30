@@ -40,7 +40,7 @@ Requires Gladys **5.3.0** or later.
   certain departure, and start no scene.
 - **Network status**: the GTFS-Realtime service alerts feed, sorted by the kind
   (tram, bus) of the lines each alert names. An alert about stops, single trips
-  or trains only is a notice.
+  (with or without their line) or trains only is a notice.
 - **The stop table** (`gtfs/stops.json`, `gtfs/routes.json`) is generated from
   the same API by `npm run update-stops` and ships with the image: the search
   and the suggestions need no request to find a stop.

@@ -608,14 +608,14 @@
   {
     "name": "an alert about one trip disrupts its line",
     "file": "src/api/lines.js",
-    "from": "named && tripId === undefined && kind !== 'train'",
-    "to": "named && kind !== 'train'"
+    "from": "named && tripId === undefined && !stopId",
+    "to": "named && !stopId"
   },
   {
     "name": "an alert about a train disrupts the network",
     "file": "src/api/lines.js",
-    "from": "tripId === undefined && kind !== 'train'",
-    "to": "tripId === undefined"
+    "from": "!stopId && kind !== 'train'",
+    "to": "!stopId"
   },
   {
     "name": "stops and trips alone disrupt",
@@ -638,14 +638,14 @@
   {
     "name": "one trip of an agency is the agency",
     "file": "src/api/lines.js",
-    "from": "tripId === undefined && !stopId",
-    "to": "!stopId"
+    "from": "else if (tripId === undefined && !stopId)",
+    "to": "else if (!stopId)"
   },
   {
     "name": "a stop alone is the network",
     "file": "src/api/lines.js",
-    "from": "tripId === undefined && !stopId",
-    "to": "tripId === undefined"
+    "from": "else if (tripId === undefined && !stopId)",
+    "to": "else if (tripId === undefined)"
   },
   {
     "name": "a trip hides that its line is disrupted",
@@ -696,9 +696,9 @@
     "to": "[TRACKING.LIVE, TRACKING.ALL]"
   },
   {
-    "name": "a scheduled time believed after the tracking",
+    "name": "a scheduled time believed after a tracked delay",
     "file": "src/scenes/triggers.js",
-    "from": "    if (run.tracked && !departure.realtime) continue;\n",
+    "from": "    else if (Math.abs(run.delay) > TRUSTED_DELAY_SECONDS) continue;\n",
     "to": ""
   },
   {
@@ -722,7 +722,7 @@
   {
     "name": "a refused event is lost",
     "file": "src/scenes/triggers.js",
-    "from": "      undo?.();\n",
+    "from": "      if (wasNotTaken(err)) refused?.();\n",
     "to": ""
   },
   {
@@ -832,5 +832,143 @@
     "file": "src/api/board.js",
     "from": "      times?.delete(departure.tripId);\n",
     "to": ""
+  },
+  {
+    "name": "an alert about one stop of a line disrupts it",
+    "file": "src/api/lines.js",
+    "from": "named && tripId === undefined && !stopId",
+    "to": "named && tripId === undefined"
+  },
+  {
+    "name": "the scheduled time of an on-time bus not believed once tracked",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (departure.realtime) run.delay = departure.delaySeconds;\n",
+    "to": "    if (departure.realtime) run.delay = Infinity;\n"
+  },
+  {
+    "name": "an early vehicle believed on time",
+    "file": "src/scenes/triggers.js",
+    "from": "Math.abs(run.delay)",
+    "to": "run.delay"
+  },
+  {
+    "name": "the limit of the trusted delay refused",
+    "file": "src/scenes/triggers.js",
+    "from": "> TRUSTED_DELAY_SECONDS",
+    "to": ">= TRUSTED_DELAY_SECONDS"
+  },
+  {
+    "name": "the first delay kept instead of the last",
+    "file": "src/scenes/triggers.js",
+    "from": "if (departure.realtime) run.delay = departure.delaySeconds;",
+    "to": "if (departure.realtime) run.delay ||= departure.delaySeconds;"
+  },
+  {
+    "name": "a lost answer sent again",
+    "file": "src/scenes/triggers.js",
+    "from": "if (wasNotTaken(err)) refused?.();",
+    "to": "refused?.();"
+  },
+  {
+    "name": "a refusal of Gladys not told from a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  if (err instanceof GladysApiError) return true;\n",
+    "to": ""
+  },
+  {
+    "name": "a connection refused taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'ECONNREFUSED',\n",
+    "to": ""
+  },
+  {
+    "name": "a name not found taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'ENOTFOUND',\n",
+    "to": ""
+  },
+  {
+    "name": "a name server not answering taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'EAI_AGAIN',\n",
+    "to": ""
+  },
+  {
+    "name": "a connection timeout taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": "  'UND_ERR_CONNECT_TIMEOUT',\n",
+    "to": ""
+  },
+  {
+    "name": "a host unreachable taken for a lost answer",
+    "file": "src/scenes/triggers.js",
+    "from": " || cause?.syscall === 'connect'",
+    "to": ""
+  },
+  {
+    "name": "any network error taken for a connection never made",
+    "file": "src/scenes/triggers.js",
+    "from": "cause?.syscall === 'connect'",
+    "to": "cause?.syscall"
+  },
+  {
+    "name": "the errors of several addresses not read",
+    "file": "src/scenes/triggers.js",
+    "from": ", ...(err?.cause?.errors ?? [])",
+    "to": ""
+  },
+  {
+    "name": "an event refused twice tried a third time",
+    "file": "src/scenes/triggers.js",
+    "from": "crossings.push({ departure, threshold: lowest, tracking });",
+    "to": "crossings.push({\n          departure,\n          threshold: lowest,\n          tracking,\n          refused: () => run.refused.add(`${tracking}:${lowest}`),\n        });"
+  },
+  {
+    "name": "a refused event tried again at every read",
+    "file": "src/scenes/triggers.js",
+    "from": "run.refused = new Set();",
+    "to": "run.refused = new Set(run.refused);"
+  },
+  {
+    "name": "a refused mark sent again although a lower one is true",
+    "file": "src/scenes/triggers.js",
+    "from": "DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold);",
+    "to": "DEPARTURE_THRESHOLDS.findLast(\n      (threshold) => departure.minutes <= threshold && run.above.has(threshold),\n    );"
+  },
+  {
+    "name": "a refused mark sent again although it is not true any more",
+    "file": "src/scenes/triggers.js",
+    "from": "DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold);",
+    "to": "DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold + 1);"
+  },
+  {
+    "name": "a refused event sent again for a bus that has left",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (departure.gone) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a refused event sent again across an outage",
+    "file": "src/scenes/triggers.js",
+    "from": "    run.refused.clear();\n",
+    "to": ""
+  },
+  {
+    "name": "a refused event sent again for each line of the same run",
+    "file": "src/scenes/triggers.js",
+    "from": "refused.get(run)?.delete(",
+    "to": "refused.get(run)?.has("
+  },
+  {
+    "name": "a bus past its time is not marked as gone",
+    "file": "src/api/board.js",
+    "from": "gone: time < nowSeconds && !atStop",
+    "to": "gone: false"
+  },
+  {
+    "name": "a late bus at the stop marked as gone",
+    "file": "src/api/board.js",
+    "from": "time < nowSeconds && !atStop",
+    "to": "time < nowSeconds"
   }
 ]

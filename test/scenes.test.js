@@ -4,6 +4,7 @@
 
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { GladysApiError } from '@gladysassistant/integration-sdk';
 import { createFakeGladys } from './helpers/fakeGladys.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 import {
@@ -13,8 +14,9 @@ import {
   boardAnswer,
   forgetAll,
   lineAlert,
+  liveBoards,
 } from './helpers/fixtures.js';
-import { normalizeConfig } from '../src/config.js';
+import { normalizeConfig, parseStopEntry } from '../src/config.js';
 import { pollDevice } from '../src/devices/index.js';
 import { clearPollSchedule } from '../src/devices/pollSchedule.js';
 import {
@@ -23,16 +25,26 @@ import {
   forgetSceneReading,
   forgetSceneReadings,
   lineEvents,
+  publishSceneEvents,
   SCENE_TRIGGERS,
+  TRUSTED_DELAY_SECONDS,
 } from '../src/scenes/triggers.js';
 import { SCENE_ACTIONS } from '../src/scenes/actions.js';
-import { clearBoards } from '../src/api/board.js';
+import { clearBoards, fetchDepartures } from '../src/api/board.js';
 import { LINE_STATUS } from '../src/api/lines.js';
 
 const config = normalizeConfig({ stops: '11511', language: 'fr' });
 const alertsRoutes = (alerts) => ({ [ALERTS]: alertsFeed(alerts) });
 
-beforeEach(() => forgetAll());
+/**
+ * The time of every board of one test: a run is known by its scheduled time, to
+ * the second, which must not move when a second ends between two reads.
+ */
+let boardNow;
+beforeEach(() => {
+  forgetAll();
+  boardNow = Date.now();
+});
 afterEach(() => restoreFetch());
 
 const bus = (tripId, minutes, realtime = true, extra = {}) => ({
@@ -40,6 +52,7 @@ const bus = (tripId, minutes, realtime = true, extra = {}) => ({
   route: '130',
   minutes,
   realtime,
+  delaySeconds: realtime ? 0 : undefined,
   ...extra,
 });
 
@@ -81,12 +94,43 @@ test('a scheduled bus only starts the scenes that ask for it', () => {
   assert.deepEqual(read([bus('A', 3)]), ['live:3', 'all:3', 'live:5']);
 });
 
-test('a bus whose tracking stops fires nothing on its scheduled time', () => {
+test('the tracking of a bus on time stops: its scheduled time starts the scenes that take it', () => {
   const read = follower();
-  read([bus('A', 75)]);
+  // As seen at 14322 on 2026-12-30: tracked until 9 minutes.
+  assert.deepEqual(read([bus('A', 16)]), []);
+  assert.deepEqual(read([bus('A', 9)]), ['live:10', 'all:10', 'live:15', 'all:15']);
+  const fired = [8, 7, 6, 5, 4, 3, 2, 1, 0].map((minutes) => read([bus('A', minutes, false)]));
+  assert.deepEqual(fired, [[], [], [], ['all:5'], [], ['all:3'], ['all:2'], ['all:1'], []]);
+  // Tracked again: only the scenes that wait for a vehicle are still owed.
+  assert.deepEqual(read([bus('A', 0)]), ['live:1', 'live:2', 'live:3', 'live:5']);
+});
+
+test('the tracking of a bus far from its schedule stops: nothing until it is tracked again', () => {
+  const read = follower();
+  read([bus('A', 75, true, { delaySeconds: 3600 })]);
   assert.deepEqual(read([bus('A', 14, false)]), []);
   assert.deepEqual(read([bus('A', 4, false)]), []);
-  assert.deepEqual(live(read([bus('A', 14)])), ['live:15']);
+  assert.deepEqual(live(read([bus('A', 14, true, { delaySeconds: 600 })])), ['live:15']);
+});
+
+test('the last tracked delay decides, late or early, to the second', () => {
+  const limit = TRUSTED_DELAY_SECONDS;
+  for (const [delays, expected] of [
+    [[limit], ['all:5']],
+    [[limit + 1], []],
+    [[-limit], ['all:5']],
+    [[-limit - 1], []],
+    // On time, then an hour late, and the reverse.
+    [[0, 3600], []],
+    [[60, 3600], []],
+    [[3600, 0], ['all:5']],
+  ]) {
+    const read = follower();
+    for (const delaySeconds of delays) read([bus('A', 20, true, { delaySeconds })]);
+    assert.deepEqual(read([bus('A', 6, false)]).includes('all:5'), false);
+    const events = read([bus('A', 5, false)]);
+    assert.deepEqual(events, expected, delays.join());
+  }
 });
 
 test('a trip on demand fires nothing, tracked or not', () => {
@@ -129,9 +173,9 @@ test('line events: one per line whose status changed, unknown is a hole', () => 
   );
 });
 
-/** Poll the stop on a board written now. */
+/** Poll the stop on a board written at the start of the test. */
 async function poll(gladys, departures) {
-  stubFetch({ [board('11511')]: boardAnswer(Date.now(), departures) });
+  stubFetch({ [board('11511')]: boardAnswer(boardNow, departures) });
   clearPollSchedule();
   clearBoards();
   await pollDevice(gladys, { external_id: 'transit-stop:11511' }, config);
@@ -188,16 +232,50 @@ test('a scheduled departure says so to the scenes that take it', async () => {
   assert.equal(gladys.sceneEvents[0].data.timing, 'prévu, non suivi');
 });
 
+test('from the board to the scene: the tracking of two buses stops on their approach', async () => {
+  const start = Date.UTC(2026, 11, 30, 12);
+  const clock = { now: start };
+  const minute = 60_000;
+  // Both scheduled in 12 min 30; one is on time, the other 40 min late.
+  const scheduled = start + 12.5 * minute;
+  const tracked = () => clock.now < start + 4 * minute;
+  stubFetch({
+    [board('11511')]: liveBoards(clock, () => [
+      { at: scheduled, delay: tracked() ? 0 : null, line: '57', service: 'a' },
+      {
+        at: scheduled + (tracked() ? 40 * minute : 0),
+        delay: tracked() ? 2400 : null,
+        line: '66',
+        service: 'b',
+      },
+    ]),
+  });
+  const gladys = createFakeGladys();
+  const blueprint = {
+    type: 'transit-stop',
+    key: 'transit-stop:11511',
+    deviceExternalId: () => 'transit-stop:11511',
+  };
+  for (; clock.now < scheduled; clock.now += minute) {
+    const at = { now: clock.now, mono: clock.now - start };
+    const reading = await fetchDepartures(config, parseStopEntry('11511'), at);
+    await publishSceneEvents(gladys, blueprint, 'Plac Rodła', reading);
+  }
+  assert.deepEqual(
+    gladys.sceneEvents.map(({ data }) => `${data.route} ${data.tracking}:${data.threshold}`),
+    ['57 live:10', '57 all:10', '57 all:5', '57 all:3', '57 all:2', '57 all:1'],
+  );
+});
+
 test('one bus, one event: after an outage, a new configuration, a refused event', async () => {
   const gladys = createFakeGladys();
   const live5 = () => sent(gladys).filter((one) => one === 'live:5').length;
   // The scheduled time stays: the delay follows the minutes.
-  const start = Date.now();
-  const at = (minutes) => run(minutes, (minutes - 5.5) * 60 - (Date.now() - start) / 1000);
+  const at = (minutes) => run(minutes, (minutes - 5.5) * 60);
   const refused = gladys.publishSceneEvent;
   await poll(gladys, [at(6.5)]);
   gladys.publishSceneEvent = async () => {
-    throw new Error('HTTP 429');
+    throw new GladysApiError(429, 'TOO_MANY_REQUESTS', 'Too many events');
   };
   await poll(gladys, [at(5.5)]);
   assert.equal(live5(), 0);

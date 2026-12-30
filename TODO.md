@@ -29,14 +29,24 @@
   minutes nor the count of the scene action; no scene event, even if tracked.
 - **Scenes**: `tracking` select (`live` by default, `all`), required, because the
   core refuses a checkbox in a trigger and an empty filter matches everything.
-  One event per mark and run, kept in memory: a restart during an approach may
-  repeat it.
+  One event per mark, run and value of `tracking`, kept in memory only: a
+  restart forgets it.
+- **Tracking lost on the approach** (rule of the lot): with `all`, the marks left
+  still fire on the scheduled time, unless the vehicle was more than 2 minutes
+  late or early when last tracked (`TRUSTED_DELAY_SECONDS`). Measured on
+  2026-12-30: tracking lost by 4 runs of 50 (18 min), then 11 of 82 (40 min, 5
+  stops), each with a delay of 0 s; the 5 tracked again were 20 to 142 s late.
+- **An event that fails** (rule of the lot): refused by Gladys (`GladysApiError`)
+  or never sent (no connection: the `cause` of "fetch failed"), it is tried once
+  more, at the next read, if it is still the lowest mark of a vehicle that has not
+  left. An answer that is lost (`TimeoutError` of the SDK after 15 s, connection
+  cut) counts as sent: the scene may have run.
 - **Status line**: no delay to the next try (it is sent once and stays), not
   "connected" before the first good read.
 - **Shared limit**: a 429 pauses the whole API; the refresh stays at 50 boards a
   minute, the interval getting longer above 25 stops at 30 s.
 - **An alert that names no known line** counts for the trams and the buses; one
-  that is only about stops, single trips (with or without their line) or trains
+  that is only about stops or trips (with or without their line) or trains
   is a notice. No SKM line is in the API today: `S` + digits is read as a train.
 - **Told in the docs, not solved**: withdrawn trips absent from the alerts, the
   note of a trip (`trip.note`), the lines 58 and 59 missing at 11511.

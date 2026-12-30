@@ -104,8 +104,8 @@ anglais : avec Gladys en français, c’est le texte anglais qui s’affiche.
 
 Un service interrompu ou réduit, de gros retards ou une alerte grave sont une
 perturbation ; toute autre annonce (une déviation, un arrêt déplacé) est un
-avis. Une alerte qui ne vise que des arrêts, des courses précises (même si
-elle nomme leur ligne) ou des trains (SKM) est un avis. Une alerte qui ne cite
+avis. Une alerte qui ne vise que des arrêts ou des courses précises (même si
+elle nomme leur ligne), ou des trains (SKM), est un avis. Une alerte qui ne cite
 aucune ligne compte pour les tramways et pour les bus. Les alertes
 d’accessibilité sont laissées de côté.
 
@@ -157,9 +157,18 @@ lecture, et la ligne d’état de l’intégration dit pourquoi.
     prévue (« ~ ») ne dit ni si le bus est en retard, ni s’il vient. Pour les
     inclure, choisissez « Aussi les passages prévus, non suivis » dans
     **Passages pris en compte**.
+  - Le suivi d’un bus peut s’arrêter pendant son approche, même s’il est à
+    l’heure. Avec « Suivis en direct seulement », la scène ne part alors pas,
+    sauf si le suivi reprend. Avec « Aussi les passages prévus, non suivis »,
+    elle part à l’heure prévue, sauf si le bus avait plus de 2 minutes de retard
+    ou d’avance à son dernier suivi : l’heure prévue serait fausse.
   - Chaque seuil part une seule fois par course, même si l’heure annoncée
-    remonte puis redescend. Seul un redémarrage de l’intégration pendant
-    l’approche peut le faire repartir.
+    remonte puis redescend. Un redémarrage de l’intégration oublie ce
+    qui est déjà parti. Si Gladys refuse l’événement ou n’est pas joignable, il
+    est renvoyé une seule fois, à la lecture suivante, s’il est encore vrai : pas
+    pour un bus parti, de nouveau plus loin, ou déjà passé sous un seuil plus
+    petit. Si la réponse de Gladys se perd, il n’est pas renvoyé : la scène a pu
+    partir.
   - Une course à la demande ne déclenche rien.
   - La scène reçoit la ligne, la direction, les minutes et **Suivi ou prévu**
     (« suivi en direct » ou « prévu, non suivi »), à mettre dans un message.

@@ -10,9 +10,9 @@
 //
 // The status is read from the effect: no service, reduced service and
 // significant delays are a disruption; a detour, a moved stop or any other
-// effect is a notice worth showing, not an alarm. An alert that names stops,
-// single trips or trains (SKM) only is a notice, whatever its effect: a network
-// with one closed stop is running. Seen on 2026-12-30: one alert, about the line 101, effect "stop
+// effect is a notice worth showing, not an alarm. An alert that names stops
+// (with or without their line), single trips or trains (SKM) only is a notice,
+// whatever its effect: a network with one closed stop is running. Seen on 2026-12-30: one alert, about the line 101, effect "stop
 // moved", its texts in Polish, English, German and Ukrainian.
 // -----------------------------------------------------------------------------
 
@@ -121,7 +121,7 @@ function kindOfType(type) {
  * riders read ("101").
  *
  * The fields of one entity narrow it (a trip_id next to its route_id is that
- * trip alone); the entities add up.
+ * trip alone, a stop_id the line at that stop alone); the entities add up.
  * @param {{ informedEntities?: object[] }} alert
  * @returns {Map<string, boolean>}
  */
@@ -137,7 +137,7 @@ export function linesOfAlert(alert) {
     const kind = (routeId && lineKind(routeId)) || kindOfType(routeType);
     // A line nobody knows here, or a train: it may touch either.
     const ids = all.includes(kind) ? [kind] : all;
-    if (named && tripId === undefined && kind !== 'train') wide.push(...ids);
+    if (named && tripId === undefined && !stopId && kind !== 'train') wide.push(...ids);
     else if (named) narrow.push(...ids);
     else if (tripId === undefined && !stopId) network = true;
   }

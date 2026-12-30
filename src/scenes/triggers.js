@@ -21,11 +21,12 @@
 // the scenes that ask for it (`tracking` field). A trip on demand fires
 // nothing: it only runs when a rider ordered it.
 //
-// A failed publication only costs the event: the poll has already published
-// its states.
+// A failed publication never fails the poll, which has already published its
+// states. A departure Gladys refused is tried once more, at the next read; one
+// whose answer was lost is not, for the scene may have run.
 // -----------------------------------------------------------------------------
 
-import { createLogger } from '@gladysassistant/integration-sdk';
+import { createLogger, GladysApiError } from '@gladysassistant/integration-sdk';
 import { DEVICE_TYPE as STOP_TYPE } from '../devices/stop.js';
 import { DEVICE_TYPE as LINES_TYPE } from '../devices/lineStatus.js';
 import { certain } from '../api/board.js';
@@ -83,15 +84,28 @@ export function timingOf(departure, language) {
 const previousReadings = new Map();
 
 /**
- * @typedef {{ above: Set<number>, tracked: boolean, fired: Set<string>, seenAt: number }} FollowedRun
- *   `above`: the marks the run was seen above; `tracked`: a vehicle was seen on
- *   it; `fired`: the events already sent; `seenAt` on the monotonic clock
+ * @typedef {{ above: Set<number>, delay: number, fired: Set<string>, refused: Set<string>,
+ *   seenAt: number }} FollowedRun
+ *   `above`: the marks the run was seen above; `delay`: how late the vehicle was
+ *   when last tracked, in seconds (0: never tracked); `fired`: the events already
+ *   sent; `refused`: those of the last read that Gladys did not take; `seenAt` on
+ *   the monotonic clock
  */
 /** @type {Map<string, Map<string, FollowedRun>>} per blueprint key, then run. */
 const followedRuns = new Map();
 
 /** A run not listed for this long is over: longer than the longest delay shown. */
 export const FORGET_RUN_MS = 3 * 60 * 60_000;
+
+/**
+ * The tracking of a vehicle often stops on its approach, then its scheduled
+ * time is all there is. It is believed when the vehicle was last seen this
+ * close to it, late or early, in seconds. On 2026-12-30, the runs whose
+ * tracking stopped (4 of 50, then 11 of 82) were all on time, 0 s; those tracked
+ * again were at most 142 s late. Two minutes leave some room and keep "5
+ * minutes" close to true, when a bus put off by an hour must start nothing.
+ */
+export const TRUSTED_DELAY_SECONDS = 2 * 60;
 
 /**
  * Forget where one device stood: the next reading starts afresh (a device in
@@ -101,7 +115,10 @@ export const FORGET_RUN_MS = 3 * 60 * 60_000;
  */
 export function forgetSceneReading(key) {
   previousReadings.delete(key);
-  for (const run of followedRuns.get(key)?.values() ?? []) run.above.clear();
+  for (const run of followedRuns.get(key)?.values() ?? []) {
+    run.above.clear();
+    run.refused.clear();
+  }
 }
 
 /** The same for every device (configuration change). */
@@ -126,30 +143,41 @@ export function clearSceneMemory() {
  * "10" is as entitled to run as one waiting for "5". A run never seen above a
  * mark does not fire it: it appeared, it did not approach.
  *
- * A mark fires once per run: an estimate that goes 5, 6, 5 is one bus. Once a
- * run was tracked, its scheduled time says nothing any more: a bus put off by
- * an hour whose tracking stops must not read as about to leave.
+ * A mark fires once per run: an estimate that goes 5, 6, 5 is one bus. When the
+ * tracking of a run stops, its scheduled time counts again for the scenes that
+ * take it, unless the vehicle was last seen far from it: a bus put off by an hour
+ * must not read as about to leave.
+ *
+ * An event Gladys did not take is tried once more, by the next read, when it is
+ * still the lowest mark of a vehicle that has not left.
  *
  * @param {Map<string, FollowedRun>} runs what is known of the runs, updated
  * @param {{ tripId: string, route: string, minutes: number, realtime: boolean,
- *   onDemand?: boolean }[]} departures
+ *   delaySeconds?: number, gone?: boolean, onDemand?: boolean }[]} departures
  * @param {number} [now] monotonic clock
- * @returns {{ departure: object, threshold: number, tracking: string, undo: () => void }[]}
- *   `undo`: the event could not be sent, the next read tries again
+ * @returns {{ departure: object, threshold: number, tracking: string, refused?: () => void }[]}
+ *   `refused`: to call when Gladys did not take the event (no second time)
  */
 export function departureCrossings(runs, departures, now = performance.now()) {
-  for (const [id, run] of runs) if (now - run.seenAt > FORGET_RUN_MS) runs.delete(id);
+  // What Gladys refused after the previous read is tried again by this one only.
+  const refused = new Map();
+  for (const [id, run] of runs) {
+    refused.set(run, run.refused);
+    run.refused = new Set();
+    if (now - run.seenAt > FORGET_RUN_MS) runs.delete(id);
+  }
   const crossings = [];
   for (const departure of certain(departures)) {
     const run = runs.get(departure.tripId) ?? {
       above: new Set(),
-      tracked: false,
+      delay: 0,
       fired: new Set(),
+      refused: new Set(),
     };
     runs.set(departure.tripId, run);
     run.seenAt = now;
-    run.tracked ||= departure.realtime;
-    if (run.tracked && !departure.realtime) continue;
+    if (departure.realtime) run.delay = departure.delaySeconds;
+    else if (Math.abs(run.delay) > TRUSTED_DELAY_SECONDS) continue;
     const answersTo = departure.realtime ? [TRACKING.LIVE, TRACKING.ALL] : [TRACKING.ALL];
     for (const threshold of DEPARTURE_THRESHOLDS) {
       if (departure.minutes > threshold) {
@@ -161,11 +189,43 @@ export function departureCrossings(runs, departures, now = performance.now()) {
         const mark = `${tracking}:${threshold}`;
         if (run.fired.has(mark)) continue;
         run.fired.add(mark);
-        crossings.push({ departure, threshold, tracking, undo: () => run.fired.delete(mark) });
+        crossings.push({ departure, threshold, tracking, refused: () => run.refused.add(mark) });
+      }
+    }
+    if (departure.gone) continue;
+    // "10 minutes" is not worth saying any more once "3 minutes" is true.
+    const lowest = DEPARTURE_THRESHOLDS.find((threshold) => departure.minutes <= threshold);
+    for (const tracking of answersTo) {
+      if (refused.get(run)?.delete(`${tracking}:${lowest}`)) {
+        crossings.push({ departure, threshold: lowest, tracking });
       }
     }
   }
   return crossings;
+}
+
+/** The connection was never made: the event did not leave. */
+const NOT_CONNECTED = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/**
+ * Whether Gladys certainly did not take an event: it answered with a refusal
+ * (`GladysApiError`, any answer that is no success), or was never reached (the
+ * SDK lets the "fetch failed" of Node through, its cause tells). An answer that
+ * does not come (the `TimeoutError` of the SDK after 15 s, a connection cut)
+ * says nothing: the scene may have run, and must not run twice.
+ * @param {Error & { cause?: Error & { code?: string, syscall?: string, errors?: Error[] } }} err
+ */
+function wasNotTaken(err) {
+  if (err instanceof GladysApiError) return true;
+  // One error per address tried, when the name of Gladys has several.
+  return [err?.cause, ...(err?.cause?.errors ?? [])].some(
+    (cause) => NOT_CONNECTED.has(cause?.code) || cause?.syscall === 'connect',
+  );
 }
 
 /**
@@ -200,7 +260,7 @@ export function lineEvents(previous, current) {
 }
 
 /**
- * The scene events a read produced, as `{ key, data, undo }`: `key` and `data`
+ * The scene events a read produced, as `{ key, data, refused }`: `key` and `data`
  * ready for `publishSceneEvent`.
  *
  * The `stop` field is a `source: "devices"` select: the core compares the
@@ -213,7 +273,7 @@ export function lineEvents(previous, current) {
  * @param {unknown} reading the reading that was just made
  * @param {string} language
  * @returns {{ key: string, data: Record<string, string | number | boolean | null>,
- *   undo?: () => void }[]}
+ *   refused?: () => void }[]}
  */
 function sceneEventsOf(blueprint, deviceExternalId, name, reading, language) {
   if (blueprint.type === LINES_TYPE) {
@@ -232,7 +292,7 @@ function sceneEventsOf(blueprint, deviceExternalId, name, reading, language) {
   if (blueprint.type !== STOP_TYPE) return [];
   if (!followedRuns.has(blueprint.key)) followedRuns.set(blueprint.key, new Map());
   return departureCrossings(followedRuns.get(blueprint.key), reading.departures).map(
-    ({ departure, threshold, tracking, undo }) => ({
+    ({ departure, threshold, tracking, refused }) => ({
       key: SCENE_TRIGGERS.DEPARTURE_APPROACHING,
       data: {
         stop: deviceExternalId,
@@ -244,7 +304,7 @@ function sceneEventsOf(blueprint, deviceExternalId, name, reading, language) {
         minutes: departure.minutes,
         ...timingOf(departure, language),
       },
-      undo,
+      refused,
     }),
   );
 }
@@ -269,12 +329,12 @@ export async function publishSceneEvents(gladys, blueprint, name, reading, langu
     reading,
     language,
   );
-  for (const { key, data, undo } of events) {
+  for (const { key, data, refused } of events) {
     try {
       await gladys.publishSceneEvent(key, data);
       logger.info(`Scene event ${key} fired for ${name}`);
     } catch (err) {
-      undo?.();
+      if (wasNotTaken(err)) refused?.();
       logger.warn(`Scene event ${key} for ${name} could not be published: ${err.message}`);
     }
   }

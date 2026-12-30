@@ -70,6 +70,7 @@ test('a board: the line, the direction, the estimated time, the delay', async ()
         delaySeconds: 90,
         realtime: true,
         onDemand: false,
+        gone: false,
         at: 210,
       },
       {
@@ -79,6 +80,7 @@ test('a board: the line, the direction, the estimated time, the delay', async ()
         delaySeconds: undefined,
         realtime: false,
         onDemand: false,
+        gone: false,
         at: 660,
       },
     ],
@@ -146,6 +148,11 @@ test('a departure of the past is a bus gone, unless it is said to be at the stop
     [-240, -29],
   );
   assert.deepEqual(minutes({ departures }), [0, 0]);
+  // Said to be at the stop, however late; past its time without a word.
+  assert.deepEqual(
+    departures.map(({ gone }) => gone),
+    [false, true],
+  );
 });
 
 test('an estimate too far from the schedule is not believed: the scheduled time', async () => {

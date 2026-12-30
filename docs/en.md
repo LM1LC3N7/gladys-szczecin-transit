@@ -100,8 +100,8 @@ English: with Gladys in French, the English text is shown.
 
 No service, reduced service, major delays or a severe alert are a disruption;
 any other announcement (a detour, a moved stop) is a notice. An alert only
-about stops, single trips (even when it names their line) or trains (SKM) is a
-notice. An alert that names no line counts for both the trams and the buses.
+about stops or single trips (even when it names their line), or about trains
+(SKM), is a notice. An alert that names no line counts for both the trams and the buses.
 Accessibility alerts are left out.
 
 The status comes from the alerts of the operator alone. Withdrawn trips are not
@@ -150,9 +150,17 @@ says why.
     ("~") does not say whether the bus is late, nor whether it is coming. To
     include them, choose "Also scheduled, not tracked" in **Departures that
     count**.
+  - The tracking of a bus may stop on its approach, even when it is on time.
+    With "Tracked live only", the scene then does not start, unless the tracking
+    resumes. With "Also scheduled, not tracked", it starts at the scheduled
+    time, unless the bus was more than 2 minutes late or early when last
+    tracked: the scheduled time would be wrong.
   - Each mark fires once per trip, even when the announced time goes up then
-    down again. Only a restart of the integration during the approach may fire
-    it again.
+    down again. A restart of the integration forgets what was sent. If Gladys
+    refuses the event or cannot be reached, it is sent once more, at the next
+    read, if it still holds: not for a bus that has left, got further away
+    again, or is already under a lower mark. If the answer of Gladys is lost, it
+    is not sent again: the scene may have started.
   - A trip on demand starts nothing.
   - The scene receives the line, the direction, the minutes and **Tracked or
     scheduled** ("tracked live" or "scheduled, not tracked"), to put in a

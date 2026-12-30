@@ -23,6 +23,9 @@ the notes of the version's GitHub Release.
   as a certain departure and start no scene.
 - Dashboard widgets, scene triggers and scene actions. "Departure approaching"
   waits for a vehicle tracked live, unless the scene also asks for the scheduled
-  departures, and fires once per trip.
+  departures, and fires once per trip and mark. When the tracking stops on the
+  approach, the scheduled time takes over for the scenes that ask for it, if the
+  vehicle was on time. An event Gladys refuses is sent once more, at the next
+  read.
 
 [Unreleased]: https://github.com/LM1LC3N7/gladys-szczecin-transit/commits/main

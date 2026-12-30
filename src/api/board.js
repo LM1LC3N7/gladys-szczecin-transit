@@ -291,7 +291,7 @@ function upcoming(board, stop, nowSeconds) {
       return isWatched(departure, stop);
     })
     .sort((a, b) => a.time - b.time)
-    .map(({ route, headsign, tripId, time, delaySeconds, realtime, onDemand }) => ({
+    .map(({ route, headsign, tripId, time, delaySeconds, realtime, onDemand, atStop }) => ({
       route,
       headsign,
       tripId,
@@ -300,6 +300,8 @@ function upcoming(board, stop, nowSeconds) {
       delaySeconds,
       realtime,
       onDemand,
+      // Past its time and not said to be at the stop: a scene is not told late.
+      gone: time < nowSeconds && !atStop,
     }));
 }
 

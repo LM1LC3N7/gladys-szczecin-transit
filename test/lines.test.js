@@ -136,6 +136,24 @@ test('an alert about one trip of a line is a notice for that line', () => {
   }
 });
 
+test('an alert about some stops of a line is a notice for that line', () => {
+  const closed = (...list) => read([lineAlert('tram', 'Przystanek nieczynny', entities(...list))]);
+  const notice = { tram: [NOTICE, '3: Przystanek nieczynny'], bus: [NORMAL, ''] };
+  assert.deepEqual(closed({ routeId: '3', stopId: '11511' }), notice);
+  assert.deepEqual(
+    closed({ routeId: '3', stopId: '11511' }, { routeId: '3', stopId: '11512' }),
+    notice,
+  );
+  assert.equal(closed({ routeType: 0, stopId: '11511' }).tram[0], NOTICE);
+  // The line as a whole and one of its stops: the line.
+  for (const pair of [
+    [{ routeId: '3', stopId: '11511' }, { routeId: '3' }],
+    [{ routeId: '3' }, { routeId: '3', stopId: '11511' }],
+  ]) {
+    assert.equal(closed(...pair).tram[0], DISRUPTED);
+  }
+});
+
 test('an alert about a train is a notice, never a disruption of the trams and buses', () => {
   for (const entity of [
     { routeType: 2 },
