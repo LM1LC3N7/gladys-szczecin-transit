@@ -87,9 +87,14 @@ export function setHttpClock(next = {}) {
  * The paused sources, by key: origin + path (each stop and the alerts pause
  * apart), a key of its own for a request that fails alone (the board of 22
  * hours of a stop, `pauseKey`), and the API as a whole for a 429 (its limit counts every endpoint).
- * @type {Map<string, { until: number, failures: number }>}
+ * `order` places the pause among the requests sent (see `failuresInARow` and
+ * `recordSuccess`).
+ * @type {Map<string, { until: number, failures: number, order: number, status?: number }>}
  */
 const pauses = new Map();
+
+/** Counts the requests sent and the pauses taken, in the order they happen. */
+let events = 0;
 
 /** @param {string} url */
 export function sourceKey(url) {
@@ -128,20 +133,41 @@ export function pauseFor(failures, asked) {
   return Math.min(PAUSE_MAX_MS, Math.max(growing, asked ?? 0));
 }
 
-function recordFailure(key, asked, atLeast = 0, status = undefined) {
-  // Requests sent together and refused together are one failure: ten stops
-  // answered 429 at once must not pause the source for hours.
-  const left = keyPausedFor(key);
-  const failures = Math.max((pauses.get(key)?.failures ?? 0) + (left > 0 ? 0 : 1), atLeast);
-  const ms = Math.max(left, pauseFor(failures, asked));
-  pauses.set(key, { until: clock.monotonic() + ms, failures, status });
+/**
+ * The failures in a row of a source, one more included. Requests in flight
+ * together that fail together are one failure: ten stops answered 429 at once
+ * must not pause the source for hours. Only a request sent after the last
+ * failure adds to the count.
+ * @param {{ failures: number, order: number } | undefined} last
+ * @param {number} sentAt the place of the request in `events`
+ */
+function failuresInARow(last, sentAt) {
+  return (last?.failures ?? 0) + (last?.order > sentAt ? 0 : 1);
+}
+
+function recordFailure(key, sentAt, asked, atLeast = 0, status = undefined) {
+  const failures = Math.max(failuresInARow(pauses.get(key), sentAt), atLeast);
+  // A second failure already on its way never shortens the pause asked before.
+  const ms = Math.max(keyPausedFor(key), pauseFor(failures, asked));
+  pauses.set(key, { until: clock.monotonic() + ms, failures, order: ++events, status });
   logger.warn(`${key}: failure #${failures}, paused for ${Math.round(ms / 1000)} s`);
   schedulePausesSave();
 }
 
-function recordSuccess(key) {
-  if (!pauses.has(key)) return;
-  pauses.delete(key);
+/**
+ * A good answer lifts a pause, unless its request had left before the pause:
+ * an answer already on its way says nothing of the one asked for since.
+ * @param {string} key
+ * @param {number} sentAt the place of the request in `events`
+ */
+function recordSuccess(key, sentAt) {
+  const pause = pauses.get(key);
+  if (!pause) return;
+  if (pause.order < sentAt) pauses.delete(key);
+  // The pause stays, but the source does answer: one stop refused each time
+  // before the others are served must not make it grow for all of them.
+  else if (pause.failures > 1) pause.failures = 1;
+  else return;
   schedulePausesSave();
 }
 
@@ -150,11 +176,11 @@ function recordSuccess(key) {
  * its headers then stalls (cut by the timeout) or resets the body counts as
  * not answering, and its pause grows like one, although its headers lifted
  * the previous pause.
- * @type {Map<string, number>}
+ * @type {Map<string, { failures: number, order: number }>}
  */
 const bodyFailures = new Map();
-/** The source key of each response `request` returned. */
-const responseKeys = new WeakMap();
+/** The source key of each response `request` returned, and the place of its request. */
+const responseOrigins = new WeakMap();
 
 /**
  * The time left before a source may be read again, in ms (0: now).
@@ -248,7 +274,9 @@ export async function loadPauses() {
       if (!Number.isFinite(left) || left <= 0 || left > PAUSE_MAX_MS) continue;
       if (!Number.isInteger(failures) || failures < 1 || failures > 64) continue;
       // A pause taken in this run since the start wins over the saved one.
-      if (!pauses.has(key)) pauses.set(key, { until: monoNow + left, failures });
+      if (!pauses.has(key)) {
+        pauses.set(key, { until: monoNow + left, failures, order: ++events });
+      }
     }
   } catch (err) {
     if (err.code !== 'ENOENT' && !stopped) {
@@ -318,6 +346,7 @@ export async function request(
     const left = keyPausedFor(paused);
     if (left > 0) throw new SourcePausedError(paused, left, pauses.get(paused)?.status);
   }
+  const sentAt = ++events;
   let response;
   try {
     response = await fetch(url, {
@@ -325,7 +354,7 @@ export async function request(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    recordFailure(key, null);
+    recordFailure(key, sentAt, null);
     throw err;
   }
   const gone = pauseGone && (response.status === 404 || response.status === 410);
@@ -333,17 +362,16 @@ export async function request(
     recordFailure(
       // An address that is gone is gone for all its requests.
       response.status === 429 ? (limitKey ?? address) : gone ? address : key,
+      sentAt,
       retryAfterMs(response.headers.get('retry-after'), response.headers.get('date'), clock.now()),
       0,
       response.status,
     );
   } else {
-    recordSuccess(key);
-    // An answer to a request sent before a 429 does not lift the pause the 429
-    // asked for: only one received after its end does.
-    if (limitKey && keyPausedFor(limitKey) === 0) recordSuccess(limitKey);
+    recordSuccess(key, sentAt);
+    if (limitKey) recordSuccess(limitKey, sentAt);
   }
-  responseKeys.set(response, key);
+  responseOrigins.set(response, { key, sentAt });
   return response;
 }
 
@@ -362,7 +390,7 @@ export async function readBody(response, maxBytes = MAX_BODY_BYTES) {
     throw new ResponseTooLargeError(maxBytes);
   }
   if (!response.body) return new Uint8Array(0);
-  const key = responseKeys.get(response);
+  const { key, sentAt } = responseOrigins.get(response) ?? {};
   const chunks = [];
   let size = 0;
   try {
@@ -375,9 +403,9 @@ export async function readBody(response, maxBytes = MAX_BODY_BYTES) {
   } catch (err) {
     // A body cut by the timeout or reset: the source did not answer.
     if (key && !(err instanceof ResponseTooLargeError)) {
-      const failures = (bodyFailures.get(key) ?? 0) + 1;
-      bodyFailures.set(key, failures);
-      recordFailure(key, null, failures);
+      const failures = failuresInARow(bodyFailures.get(key), sentAt);
+      bodyFailures.set(key, { failures, order: ++events });
+      recordFailure(key, sentAt, null, failures);
     }
     throw err;
   }

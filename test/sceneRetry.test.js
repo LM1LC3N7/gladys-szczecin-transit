@@ -140,6 +140,21 @@ test('nothing is tried again for a bus that has left', async () => {
   }
 });
 
+test('a bus already gone starts nothing, however far it was at the read before', async () => {
+  for (const realtime of [true, false]) {
+    clearSceneMemory();
+    const read = follower();
+    await read([bus(6, { realtime })]);
+    assert.deepEqual(await read([bus(0, { realtime, gone: true })]), []);
+    // Expected again, a little later: it is still to come, and starts them.
+    const marks = await read([bus(0, { realtime })]);
+    assert.deepEqual(
+      marks.filter((mark) => mark.startsWith('all:')),
+      ['all:1', 'all:2', 'all:3', 'all:5'],
+    );
+  }
+});
+
 test('nothing is tried again across an outage', async () => {
   const read = follower();
   await read([bus(6)]);

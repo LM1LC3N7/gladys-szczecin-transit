@@ -32,7 +32,7 @@
   {
     "name": "a success does not lift the pause",
     "file": "src/api/http.js",
-    "from": "    recordSuccess(key);\n",
+    "from": "    recordSuccess(key, sentAt);\n",
     "to": "\n"
   },
   {
@@ -68,8 +68,8 @@
   {
     "name": "restored pause on the wall clock",
     "file": "src/api/http.js",
-    "from": "pauses.set(key, { until: monoNow + left, failures })",
-    "to": "pauses.set(key, { until: left, failures })"
+    "from": "{ until: monoNow + left, failures, order: ++events }",
+    "to": "{ until: left, failures, order: ++events }"
   },
   {
     "name": "getConfig not tried again",
@@ -146,14 +146,14 @@
   {
     "name": "requests refused together counted one by one",
     "file": "src/api/http.js",
-    "from": "(left > 0 ? 0 : 1)",
+    "from": "(last?.order > sentAt ? 0 : 1)",
     "to": "1"
   },
   {
     "name": "an old answer lifts the pause of the API",
     "file": "src/api/http.js",
-    "from": "if (limitKey && keyPausedFor(limitKey) === 0)",
-    "to": "if (limitKey)"
+    "from": "if (limitKey) recordSuccess(limitKey, sentAt);",
+    "to": "if (limitKey) recordSuccess(limitKey, Infinity);"
   },
   {
     "name": "paused without its message",
@@ -970,5 +970,77 @@
     "file": "src/api/board.js",
     "from": "time < nowSeconds && !atStop",
     "to": "time < nowSeconds"
+  },
+  {
+    "name": "r3 minor 2: a second round of failures not counted",
+    "file": "src/api/http.js",
+    "from": "(last?.order > sentAt ? 0 : 1)",
+    "to": "(last ? 0 : 1)"
+  },
+  {
+    "name": "r3 minor 2: bodies cut together counted one by one",
+    "file": "src/api/http.js",
+    "from": "failuresInARow(bodyFailures.get(key), sentAt)",
+    "to": "(bodyFailures.get(key)?.failures ?? 0) + 1"
+  },
+  {
+    "name": "r3 minor 2: the bodies cut one after the other not counted",
+    "file": "src/api/http.js",
+    "from": "failuresInARow(bodyFailures.get(key), sentAt)",
+    "to": "1"
+  },
+  {
+    "name": "r3 minor 2: the place of a cut body forgotten",
+    "file": "src/api/http.js",
+    "from": "bodyFailures.set(key, { failures, order: ++events });",
+    "to": "bodyFailures.set(key, { failures, order: 0 });"
+  },
+  {
+    "name": "r3 minor 2: a second failure shortens the pause",
+    "file": "src/api/http.js",
+    "from": "Math.max(keyPausedFor(key), pauseFor(failures, asked))",
+    "to": "pauseFor(failures, asked)"
+  },
+  {
+    "name": "r3 minor 2: a good answer already on its way lifts the pause",
+    "file": "src/api/http.js",
+    "from": "if (pause.order < sentAt) pauses.delete(key);",
+    "to": "if (pause) pauses.delete(key);"
+  },
+  {
+    "name": "r3 minor 2: a good answer does not lift the count of the API",
+    "file": "src/api/http.js",
+    "from": "    if (limitKey) recordSuccess(limitKey, sentAt);\n",
+    "to": "\n"
+  },
+  {
+    "name": "r3 minor 2: a pause read from /data lifted by an older answer",
+    "file": "src/api/http.js",
+    "from": "failures, order: ++events });\n      }",
+    "to": "failures, order: 0 });\n      }"
+  },
+  {
+    "name": "r3 minor 2: a pause read from /data never lifted",
+    "file": "src/api/http.js",
+    "from": "failures, order: ++events });\n      }",
+    "to": "failures });\n      }"
+  },
+  {
+    "name": "r3 minor 1: the marks of a bus already gone start scenes",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (departure.gone) continue;\n",
+    "to": "    if (departure.gone && run.refused.size + (refused.get(run)?.size ?? 0) > 0) continue;\n"
+  },
+  {
+    "name": "a good answer already on its way does not reset the count of failures",
+    "file": "src/api/http.js",
+    "from": "else if (pause.failures > 1) pause.failures = 1;",
+    "to": "else if (pause.failures > 1) return;"
+  },
+  {
+    "name": "a good answer already on its way forgets the pause",
+    "file": "src/api/http.js",
+    "from": "else if (pause.failures > 1) pause.failures = 1;",
+    "to": "else if (pause.failures > 1) pauses.delete(key);"
   }
 ]

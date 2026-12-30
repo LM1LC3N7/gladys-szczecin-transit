@@ -459,3 +459,136 @@ test('an answer sent before a 429 does not lift its pause', async () => {
     globalThis.fetch = real;
   }
 });
+
+/** The next requests, answered when told, by the order they were sent in. */
+function heldFetch(t) {
+  const real = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = real;
+  });
+  const answers = [];
+  globalThis.fetch = () => new Promise((resolve) => answers.push(resolve));
+  return answers;
+}
+const cutBody = () =>
+  new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError('terminated'));
+      },
+    }),
+  );
+const boardOf = (limit, pauseKey) =>
+  readApi(NETWORK.api.boardUrl('11511', limit), { label: 'Board', pauseKey });
+
+test('the boards of one stop cut together are one failure, and the pause still grows', async (t) => {
+  const answers = heldFetch(t);
+  const url = NETWORK.api.boardUrl('11511', 30);
+  // With and without a line filter: two reads of one address.
+  for (const minutes of [1, 2, 4]) {
+    const reads = Promise.allSettled([boardOf(30), boardOf(50)]);
+    assert.equal(answers.length, 2);
+    for (const answer of answers.splice(0)) answer(cutBody());
+    assert.ok((await reads).every(({ status }) => status === 'rejected'));
+    assert.equal(pausedFor(url), minutes * PAUSE_MIN_MS);
+    clock.advance(minutes * PAUSE_MIN_MS);
+  }
+});
+
+test('the board of 22 hours cut counts apart from the short one', async (t) => {
+  const answers = heldFetch(t);
+  const heavy = 'https://heavy.test/22h';
+  const url = NETWORK.api.boardUrl('11511', 30);
+  for (const minutes of [1, 2]) {
+    const reads = Promise.allSettled([boardOf(0, heavy), boardOf(30)]);
+    const [whole, short] = answers.splice(0);
+    whole(cutBody());
+    short(new Response('{"data":1}'));
+    await reads;
+    assert.equal(pausedFor(heavy), minutes * PAUSE_MIN_MS);
+    assert.equal(pausedFor(url), 0);
+    clock.advance(minutes * PAUSE_MIN_MS);
+  }
+});
+
+test('a Retry-After is neither lifted nor shortened by the requests already on their way', async (t) => {
+  const answers = heldFetch(t);
+  const url = NETWORK.api.boardUrl('11511', 30);
+  const reads = Promise.allSettled([boardOf(30), boardOf(50), boardOf(50)]);
+  const [first, second, third] = answers.splice(0);
+  first(new Response('', { status: 503, headers: { 'Retry-After': '3600' } }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(pausedFor(url), 3_600_000);
+  clock.advance(1_000);
+  second(new Response('{"data":1}'));
+  third(new Response('', { status: 503 }));
+  await reads;
+  assert.equal(pausedFor(url), 3_599_000);
+
+  // Asked again once it is over, a good answer lifts it and its count.
+  clock.advance(3_599_000);
+  const good = boardOf(30);
+  answers.shift()(new Response('{"data":1}'));
+  await good;
+  const bad = boardOf(30);
+  answers.shift()(new Response('', { status: 503 }));
+  await assert.rejects(bad);
+  assert.equal(pausedFor(url), PAUSE_MIN_MS);
+});
+
+test('a board refused each time before the others are served does not make the pause grow', async (t) => {
+  const answers = heldFetch(t);
+  const url = NETWORK.api.boardUrl('11511', 30);
+  // A 500 pauses the stop, a 429 the whole API.
+  for (const [status, paused] of [
+    [500, () => pausedFor(url)],
+    [429, keyPause],
+  ]) {
+    for (const minutes of [1, 2, 2, 2]) {
+      const reads = Promise.allSettled([boardOf(30), boardOf(50)]);
+      const [first, second] = answers.splice(0);
+      first(new Response('', { status }));
+      await new Promise((resolve) => setImmediate(resolve));
+      second(new Response('{"data":1}'));
+      await reads;
+      // The pause itself is kept.
+      assert.equal(paused(), minutes * PAUSE_MIN_MS);
+      clock.advance(minutes * PAUSE_MIN_MS);
+    }
+    clearPauses();
+  }
+});
+
+test('a pause read from /data holds against an older answer, and goes on growing', async (t) => {
+  await dataDir(t);
+  const url = NETWORK.api.boardUrl('11511', 30);
+  for (const good of [false, true]) {
+    await loadPauses();
+    const answers = heldFetch(t);
+    const failed = boardOf(30);
+    answers.shift()(new Response('', { status: 503 }));
+    await assert.rejects(failed);
+    await stopPauses();
+    await resetPauseStore();
+
+    // Sent before /data was read, answered after.
+    const early = boardOf(30);
+    await loadPauses();
+    answers.shift()(new Response('{"data":1}'));
+    await early;
+    assert.equal(pausedFor(url), PAUSE_MIN_MS);
+    clock.advance(PAUSE_MIN_MS);
+    if (good) {
+      const read = boardOf(30);
+      answers.shift()(new Response('{"data":1}'));
+      await read;
+    }
+    const again = boardOf(30);
+    answers.shift()(new Response('', { status: 503 }));
+    await assert.rejects(again);
+    assert.equal(pausedFor(url), (good ? 1 : 2) * PAUSE_MIN_MS);
+    await stopPauses();
+    await resetPauseStore();
+    clock.advance(2 * PAUSE_MIN_MS);
+  }
+});

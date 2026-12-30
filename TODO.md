@@ -43,6 +43,15 @@
   cut) counts as sent: the scene may have run.
 - **Status line**: no delay to the next try (it is sent once and stays), not
   "connected" before the first good read.
+- **A bus that has left starts nothing** (review r3): neither the marks it jumped
+  over between two reads, nor a second try.
+- **One failure for the requests sent together** (review r3): a failure counts only
+  when its request was sent after the last one counted, never shortens a pause,
+  and a good answer lifts a pause only when its request was sent after it. Sent
+  before, it leaves the pause and puts the count back to one: a board always
+  refused before the others are served paused them for hours. The two
+  boards of a stop shown with and without a line filter, cut together, doubled its
+  pause twice each time.
 - **Shared limit**: a 429 pauses the whole API; the refresh stays at 50 boards a
   minute, the interval getting longer above 25 stops at 30 s.
 - **An alert that names no known line** counts for the trams and the buses; one
