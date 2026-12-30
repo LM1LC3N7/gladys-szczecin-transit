@@ -12,6 +12,7 @@ import { normalizeConfig } from '../src/config.js';
 import { refreshSuggestions, suggestedStopLabel } from '../src/devices/suggestions.js';
 import { buildDiscoveredDevices } from '../src/devices/index.js';
 import { stopByCode, stopsNear } from '../src/api/stops.js';
+import { recordReadSuccess } from '../src/devices/outage.js';
 import { describeStatus, inventory } from '../src/status.js';
 
 const BOARDS = '/api/v2/departure-boards/';
@@ -150,9 +151,10 @@ test('status: devices to add, then what is watched and the source', async () => 
   assert.equal(
     waiting.message.fr,
     'Prêt : 2 arrêts et l’état du réseau à ajouter. Ouvrez l’onglet « Découverte » de cette ' +
-      'intégration et cliquez sur « Ajouter ».',
+      'intégration et cliquez sur « Ajouter ». Source : ZDiTM Szczecin (CC0 1.0).',
   );
   gladys.devices = buildDiscoveredDevices(gladys, config);
+  recordReadSuccess('transit-lines:network');
   const status = describeStatus(gladys, config);
   assert.equal(
     status.message.en,

@@ -19,6 +19,10 @@ the notes of the version's GitHub Release.
   (Polish letters optional) or number.
 - Lines that come rarely: the departures of the next 22 hours are read when the
   board of a busy stop is too short to show them.
-- Dashboard widgets, scene triggers and scene actions.
+- Trips on demand (lines 904 and 908) shown with their mention; they never count
+  as a certain departure and start no scene.
+- Dashboard widgets, scene triggers and scene actions. "Departure approaching"
+  waits for a vehicle tracked live, unless the scene also asks for the scheduled
+  departures, and fires once per trip.
 
 [Unreleased]: https://github.com/LM1LC3N7/gladys-szczecin-transit/commits/main

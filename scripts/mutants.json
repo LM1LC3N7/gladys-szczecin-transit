@@ -102,22 +102,10 @@
     "to": ""
   },
   {
-    "name": "an alert naming stops only disrupts",
-    "file": "src/api/lines.js",
-    "from": "stopsOrTripsOnly(alert) ? LINE_STATUS.NOTICE : classifyAlert(alert)",
-    "to": "classifyAlert(alert)"
-  },
-  {
     "name": "the Polish ł not folded",
     "file": "src/api/stops.js",
     "from": "    .replace(/[łŁ]/g, (letter) => (letter === 'ł' ? 'l' : 'L'))\n",
     "to": ""
-  },
-  {
-    "name": "an alert of one trip disrupts the line",
-    "file": "src/api/lines.js",
-    "from": "(entity.stopId || entity.tripId !== undefined)",
-    "to": "entity.stopId"
   },
   {
     "name": "a trip selector without trip_id not read as a trip",
@@ -154,18 +142,6 @@
     "file": "src/api/http.js",
     "from": "pause.until - clock.monotonic()) : 0",
     "to": "pause.until - clock.now()) : 0"
-  },
-  {
-    "name": "a 429 pauses its own address only",
-    "file": "src/api/http.js",
-    "from": "response.status === 429 && limitKey ? limitKey : key",
-    "to": "key"
-  },
-  {
-    "name": "the pause of the API not looked at",
-    "file": "src/api/http.js",
-    "from": "limitKey ? [limitKey, key] : [key]",
-    "to": "[key]"
   },
   {
     "name": "requests refused together counted one by one",
@@ -296,7 +272,7 @@
   {
     "name": "route filter ignored",
     "file": "src/api/board.js",
-    "from": "stop.routes.length === 0 || stop.routes.includes(normalizeRoute(departure.route))",
+    "from": "stop.routes.length === 0 || stop.routes.includes(normalizeRoute(route))",
     "to": "true"
   },
   {
@@ -306,40 +282,10 @@
     "to": "BOARD_LIMIT"
   },
   {
-    "name": "a full board taken as the whole day",
-    "file": "src/api/board.js",
-    "from": "if (board.full && ",
-    "to": "if (false && "
-  },
-  {
-    "name": "the whole day read after a board that is not full",
-    "file": "src/api/board.js",
-    "from": "if (board.full && ",
-    "to": "if ("
-  },
-  {
-    "name": "the long board trusted within the short one",
-    "file": "src/api/board.js",
-    "from": "time > end && ",
-    "to": ""
-  },
-  {
-    "name": "a departure of both boards twice",
-    "file": "src/api/board.js",
-    "from": " && !known.has(tripId)",
-    "to": ""
-  },
-  {
     "name": "the long board failing says no departure",
     "file": "src/api/board.js",
-    "from": "      if (departures.length === 0) throw err;\n",
+    "from": "      if (certain(departures).length === 0) throw err;\n",
     "to": ""
-  },
-  {
-    "name": "the long board read each time",
-    "file": "src/api/board.js",
-    "from": "limit === WHOLE ? WHOLE_MAX_AGE_MS : BOARD_MAX_AGE_MS",
-    "to": "BOARD_MAX_AGE_MS"
   },
   {
     "name": "boards never too old",
@@ -406,24 +352,6 @@
     "file": "src/api/lines.js",
     "from": "!Number.isInteger(feed.timestamp) || feed.timestamp <= 0",
     "to": "false"
-  },
-  {
-    "name": "an unknown line dropped",
-    "file": "src/api/lines.js",
-    "from": "return kind ? [kind] : all;",
-    "to": "return kind ? [kind] : [];"
-  },
-  {
-    "name": "an alert without a line dropped",
-    "file": "src/api/lines.js",
-    "from": "if (named.length === 0) return new Set(all);",
-    "to": "if (named.length === 0) return new Set();"
-  },
-  {
-    "name": "every alert counts for both",
-    "file": "src/api/lines.js",
-    "from": "return kind ? [kind] : all;",
-    "to": "return all;"
   },
   {
     "name": "alert texts of any length",
@@ -514,5 +442,395 @@
     "file": "src/widgets/index.js",
     "from": "  } else if (scheduled) {",
     "to": "  }\n  if (scheduled) {"
+  },
+  {
+    "name": "a full board taken as the whole day",
+    "file": "src/api/board.js",
+    "from": "if (board.full && ",
+    "to": "if (false && "
+  },
+  {
+    "name": "the whole day read after a board that is not full",
+    "file": "src/api/board.js",
+    "from": "if (board.full && ",
+    "to": "if ("
+  },
+  {
+    "name": "a departure of both boards twice",
+    "file": "src/api/board.js",
+    "from": "    if (listed.has(departure.tripId)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a late bus of the old long board hidden",
+    "file": "src/api/board.js",
+    "from": "doubtful.push({ ...departure",
+    "to": "[].push({ ...departure"
+  },
+  {
+    "name": "the minute the short board ends at hidden",
+    "file": "src/api/board.js",
+    "from": "departure.order >= end",
+    "to": "departure.order > end"
+  },
+  {
+    "name": "the old long board trusted within the short one",
+    "file": "src/api/board.js",
+    "from": "whole.timestamp >= board.timestamp ||",
+    "to": "true ||"
+  },
+  {
+    "name": "a long board read after the short one doubted",
+    "file": "src/api/board.js",
+    "from": "whole.timestamp >= board.timestamp ||",
+    "to": ""
+  },
+  {
+    "name": "a bus just gone doubted",
+    "file": "src/api/board.js",
+    "from": "      last > nowSeconds + LEAVING_SECONDS &&\n",
+    "to": ""
+  },
+  {
+    "name": "a bus gone before the long board was read doubted",
+    "file": "src/api/board.js",
+    "from": "      departure.order >= whole.timestamp &&\n",
+    "to": ""
+  },
+  {
+    "name": "a canceled or unwatched departure doubted",
+    "file": "src/api/board.js",
+    "from": "      !departure.canceled &&\n      isWatched(departure, stop)\n",
+    "to": "      true\n"
+  },
+  {
+    "name": "a doubtful departure at its old time",
+    "file": "src/api/board.js",
+    "from": "time: end, realtime: false",
+    "to": "time: departure.time, realtime: false"
+  },
+  {
+    "name": "a doubtful departure said to be tracked",
+    "file": "src/api/board.js",
+    "from": "time: end, realtime: false",
+    "to": "time: end"
+  },
+  {
+    "name": "the long board not read again when in doubt",
+    "file": "src/api/board.js",
+    "from": "mono, WHOLE_RECHECK_MS)",
+    "to": "mono, WHOLE_MAX_AGE_MS)"
+  },
+  {
+    "name": "the long board in doubt read at each refresh",
+    "file": "src/api/board.js",
+    "from": "mono, WHOLE_RECHECK_MS)",
+    "to": "mono, 0)"
+  },
+  {
+    "name": "the long board read each time",
+    "file": "src/api/board.js",
+    "from": "getBoard(stop.id, WHOLE, mono, WHOLE_MAX_AGE_MS)",
+    "to": "getBoard(stop.id, WHOLE, mono, 0)"
+  },
+  {
+    "name": "the long board not read again: an error for a late bus",
+    "file": "src/api/board.js",
+    "from": "      logger.debug(`Stop ${stop.id}: the 22 hours not read again: ${err.message}`);",
+    "to": "      throw err;"
+  },
+  {
+    "name": "completed departures not sorted",
+    "file": "src/api/board.js",
+    "from": "      departures.sort((a, b) => a.time - b.time);\n",
+    "to": ""
+  },
+  {
+    "name": "the times listed never forgotten",
+    "file": "src/api/board.js",
+    "from": "time < board.timestamp - 3600",
+    "to": "false"
+  },
+  {
+    "name": "the on-demand mark not read",
+    "file": "src/api/board.js",
+    "from": "entry.line.on_demand === true",
+    "to": "false"
+  },
+  {
+    "name": "trips on demand counted as certain",
+    "file": "src/api/board.js",
+    "from": "filter(({ onDemand }) => !onDemand)",
+    "to": "filter(() => true)"
+  },
+  {
+    "name": "a trip on demand hides that the rest is unknown",
+    "file": "src/api/board.js",
+    "from": "if (certain(departures).length === 0) throw err;",
+    "to": "if (departures.length === 0) throw err;"
+  },
+  {
+    "name": "the long board pauses the short one",
+    "file": "src/api/board.js",
+    "from": "limit === WHOLE ? wholePauseKey(code) : undefined",
+    "to": "undefined"
+  },
+  {
+    "name": "a gone address pauses one of its requests only",
+    "file": "src/api/http.js",
+    "from": "gone ? address : key",
+    "to": "key"
+  },
+  {
+    "name": "a 429 pauses its own address only",
+    "file": "src/api/http.js",
+    "from": "response.status === 429 ? (limitKey ?? address)",
+    "to": "response.status === 429 ? address"
+  },
+  {
+    "name": "the pause of the API not looked at",
+    "file": "src/api/http.js",
+    "from": "new Set([limitKey ?? address, address, key])",
+    "to": "new Set([address, key])"
+  },
+  {
+    "name": "the pause of the address not looked at",
+    "file": "src/api/http.js",
+    "from": "new Set([limitKey ?? address, address, key])",
+    "to": "new Set([limitKey ?? address, key])"
+  },
+  {
+    "name": "the pause of the request not looked at",
+    "file": "src/api/http.js",
+    "from": "new Set([limitKey ?? address, address, key])",
+    "to": "new Set([limitKey ?? address, address])"
+  },
+  {
+    "name": "an alert about one trip disrupts its line",
+    "file": "src/api/lines.js",
+    "from": "named && tripId === undefined && kind !== 'train'",
+    "to": "named && kind !== 'train'"
+  },
+  {
+    "name": "an alert about a train disrupts the network",
+    "file": "src/api/lines.js",
+    "from": "tripId === undefined && kind !== 'train'",
+    "to": "tripId === undefined"
+  },
+  {
+    "name": "stops and trips alone disrupt",
+    "file": "src/api/lines.js",
+    "from": "narrow.push(...all);",
+    "to": "wide.push(...all);"
+  },
+  {
+    "name": "an alert without a line dropped",
+    "file": "src/api/lines.js",
+    "from": "if (wide.length === 0 && network) wide.push(...all);",
+    "to": ""
+  },
+  {
+    "name": "the agency next to a line counts for all",
+    "file": "src/api/lines.js",
+    "from": "if (wide.length === 0 && network)",
+    "to": "if (network)"
+  },
+  {
+    "name": "one trip of an agency is the agency",
+    "file": "src/api/lines.js",
+    "from": "tripId === undefined && !stopId",
+    "to": "!stopId"
+  },
+  {
+    "name": "a stop alone is the network",
+    "file": "src/api/lines.js",
+    "from": "tripId === undefined && !stopId",
+    "to": "tripId === undefined"
+  },
+  {
+    "name": "a trip hides that its line is disrupted",
+    "file": "src/api/lines.js",
+    "from": "[...narrow.map((id) => [id, false]), ...wide.map((id) => [id, true])]",
+    "to": "[...wide.map((id) => [id, true]), ...narrow.map((id) => [id, false])]"
+  },
+  {
+    "name": "an unknown line dropped",
+    "file": "src/api/lines.js",
+    "from": "all.includes(kind) ? [kind] : all",
+    "to": "all.includes(kind) ? [kind] : []"
+  },
+  {
+    "name": "every alert counts for both",
+    "file": "src/api/lines.js",
+    "from": "all.includes(kind) ? [kind] : all",
+    "to": "all"
+  },
+  {
+    "name": "the kind told of an unknown line ignored",
+    "file": "src/api/lines.js",
+    "from": "(routeId && lineKind(routeId)) || kindOfType(routeType)",
+    "to": "routeId ? lineKind(routeId) : kindOfType(routeType)"
+  },
+  {
+    "name": "an extended train type not a train",
+    "file": "src/api/lines.js",
+    "from": " || (type >= 100 && type < 200)",
+    "to": ""
+  },
+  {
+    "name": "an SKM line not a train",
+    "file": "src/api/stops.js",
+    "from": "/^S\\d+$/i.test(number)",
+    "to": "false"
+  },
+  {
+    "name": "the SKM of the API not a train",
+    "file": "src/api/stops.js",
+    "from": "kind === 'skm' || ",
+    "to": ""
+  },
+  {
+    "name": "a scheduled bus starts every scene",
+    "file": "src/scenes/triggers.js",
+    "from": "departure.realtime ? [TRACKING.LIVE, TRACKING.ALL] : [TRACKING.ALL]",
+    "to": "[TRACKING.LIVE, TRACKING.ALL]"
+  },
+  {
+    "name": "a scheduled time believed after the tracking",
+    "file": "src/scenes/triggers.js",
+    "from": "    if (run.tracked && !departure.realtime) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a mark fires at each crossing",
+    "file": "src/scenes/triggers.js",
+    "from": "        if (run.fired.has(mark)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a bus appearing close fires",
+    "file": "src/scenes/triggers.js",
+    "from": "      if (!run.above.has(threshold)) continue;\n",
+    "to": ""
+  },
+  {
+    "name": "a trip on demand starts scenes",
+    "file": "src/scenes/triggers.js",
+    "from": "of certain(departures)",
+    "to": "of departures"
+  },
+  {
+    "name": "a refused event is lost",
+    "file": "src/scenes/triggers.js",
+    "from": "      undo?.();\n",
+    "to": ""
+  },
+  {
+    "name": "what was sent is forgotten after an outage",
+    "file": "src/scenes/triggers.js",
+    "from": "run.above.clear();",
+    "to": "{ run.above.clear(); run.fired.clear(); }"
+  },
+  {
+    "name": "where a bus stood kept across an outage",
+    "file": "src/scenes/triggers.js",
+    "from": "run.above.clear();",
+    "to": "{}"
+  },
+  {
+    "name": "a new configuration keeps where the buses stood",
+    "file": "src/scenes/triggers.js",
+    "from": "...followedRuns.keys()]",
+    "to": "]"
+  },
+  {
+    "name": "a new configuration compares with the readings before it",
+    "file": "src/app.js",
+    "from": "      forgetSceneReadings();\n",
+    "to": ""
+  },
+  {
+    "name": "the runs never forgotten",
+    "file": "src/scenes/triggers.js",
+    "from": "now - run.seenAt > FORGET_RUN_MS",
+    "to": "false"
+  },
+  {
+    "name": "the status line keeps the delay of the next try",
+    "file": "src/devices/outage.js",
+    "from": "entry.userMessage = err.lastingMessage;",
+    "to": "entry.userMessage = err.userMessage ?? err.lastingMessage;"
+  },
+  {
+    "name": "another cause during an outage not told",
+    "file": "src/devices/outage.js",
+    "from": "if (entry.userMessage?.en !== told) notify();",
+    "to": ""
+  },
+  {
+    "name": "the same cause told at each failure",
+    "file": "src/devices/outage.js",
+    "from": "if (entry.userMessage?.en !== told) notify();",
+    "to": "notify();"
+  },
+  {
+    "name": "the first good read not told",
+    "file": "src/devices/outage.js",
+    "from": "if (first || entry?.inOutage) notify();",
+    "to": "if (entry?.inOutage) notify();"
+  },
+  {
+    "name": "every good read told",
+    "file": "src/devices/outage.js",
+    "from": "if (first || entry?.inOutage) notify();",
+    "to": "notify();"
+  },
+  {
+    "name": "connected before the first read",
+    "file": "src/status.js",
+    "from": "created.length > 0 && !anyReadOnce(",
+    "to": "false && !anyReadOnce("
+  },
+  {
+    "name": "the countdown of a trip on demand published",
+    "file": "src/devices/stop.js",
+    "from": "const departures = certain(reading.departures);",
+    "to": "const departures = reading.departures;"
+  },
+  {
+    "name": "a trip on demand without its mention",
+    "file": "src/devices/stop.js",
+    "from": "departure.onDemand ? ` (",
+    "to": "false ? ` ("
+  },
+  {
+    "name": "trips on demand take the place of the certain ones",
+    "file": "src/devices/stop.js",
+    "from": "left[onDemand ? 'onDemand' : 'certain']",
+    "to": "left.certain"
+  },
+  {
+    "name": "a scene action counts trips on demand",
+    "file": "src/scenes/actions.js",
+    "from": "const sure = certain(departures);",
+    "to": "const sure = departures;"
+  },
+  {
+    "name": "a trip on demand as the tile of the card",
+    "file": "src/widgets/index.js",
+    "from": "const [next] = certain(departures);",
+    "to": "const [next] = departures;"
+  },
+  {
+    "name": "a row on demand without its mention",
+    "file": "src/widgets/index.js",
+    "from": "  if (!onDemand) return wait;",
+    "to": "  return wait;"
+  },
+  {
+    "name": "a bus put off taken as gone at its first time",
+    "file": "src/api/board.js",
+    "from": "      times?.delete(departure.tripId);\n",
+    "to": ""
   }
 ]

@@ -58,6 +58,32 @@ test('the departures: capped, late in orange, scheduled in grey, the message bel
   assert.equal(texts(await show('departures', { settings })).at(-1).fr, '~ horaire prévu.');
 });
 
+test('a trip on demand: a row that says so, never the next departure', async () => {
+  const onDemand = { minutes: 2.5, line: '904', delay: null, onDemand: true };
+  stubFetch({ [board('11511')]: boardAnswer(Date.now(), [onDemand, { minutes: 9.5 }]) });
+  const content = await show('departures', { settings });
+  assert.equal(ofType(content, 'value')[0].value, 9);
+  const [{ items }] = ofType(content, 'status');
+  assert.deepEqual(items[0].value, {
+    en: '~2 min, on demand, to book',
+    fr: '~2 min, à la demande, à réserver',
+  });
+  assert.equal(items[1].value, '9 min');
+  // Alone, however far or close, tracked or not: no tile, still a valid card.
+  for (const [minutes, realtime, fr, color] of [
+    [1319, false, '~1319 min, à la demande, à réserver', 'neutral'],
+    [0, false, '~ À l’arrêt, à la demande, à réserver', 'neutral'],
+    [0, true, 'À l’arrêt, à la demande, à réserver', 'neutral'],
+  ]) {
+    const departure = { route: '904', headsign: '', minutes, realtime, onDemand: true };
+    const alone = departuresContent('Arrêt', { departures: [departure], message: '' });
+    assert.deepEqual(validateWidgetContent(alone), []);
+    assert.equal(ofType(alone, 'value').length, 0);
+    const [row] = ofType(alone, 'status')[0].items;
+    assert.deepEqual([row.value.fr, row.color], [fr, color]);
+  }
+});
+
 test('an empty board says so, with the message that may explain it', () => {
   const content = departuresContent('Arrêt', { departures: [], message: 'Nieczynny.' });
   assert.deepEqual(validateWidgetContent(content), []);

@@ -393,6 +393,29 @@ test('a 429 of the API pauses all of it, not the alerts; another refusal its own
   assert.equal(await get(two), 2);
 });
 
+test('the heavy board pauses alone, except when the address is gone', async () => {
+  const url = (limit) => NETWORK.api.boardUrl('11511', limit);
+  const get = (limit) =>
+    readApi(url(limit), { label: 'Board', pauseKey: limit === 0 ? 'heavy' : undefined });
+  let status = 503;
+  let calls = stubFetch({ 'limit=0': () => ({ status, body: '' }), 'limit=50': { data: 50 } });
+  await assert.rejects(get(0), ApiError);
+  assert.equal(await get(50), 50);
+  // The good answer of the short one does not lift the pause of the heavy one.
+  await assert.rejects(get(0), /paused/);
+  assert.equal(calls.length, 2);
+  // Gone: for both.
+  clock.advance(PAUSE_MIN_MS);
+  status = 404;
+  await assert.rejects(get(0), ApiError);
+  assert.equal(pausedFor(url(50)), PAUSE_MIN_MS);
+  // The short one failing holds the heavy one too: one address, one server.
+  calls = stubFetch({ 'limit=50': { status: 503, body: '' }, 'limit=0': { data: 0 } });
+  await assert.rejects(get(50), ApiError);
+  await assert.rejects(get(0), /paused/);
+  assert.equal(calls.length, 1);
+});
+
 test('an answer of the API without data is unreadable, whatever is asked', async () => {
   for (const body of ['<html></html>', '{}', '{"data":null}', 'null']) {
     stubFetch({ '/api/v2/stops': { status: 200, body } });

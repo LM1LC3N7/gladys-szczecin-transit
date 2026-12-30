@@ -79,19 +79,23 @@ test('an alert that names no known line counts for both, never dropped', () => {
     entities({ agencyId: '1' }),
     entities({ routeId: '9999' }),
     entities({ routeType: 1 }),
+    // The agency named next to one trip: everybody all the same.
+    entities({ agencyId: '1' }, { routeId: '3', trip: { tripId: 'x' } }),
   ]) {
     const status = read([lineAlert('bus', 'Strajk.', extra)]);
     assert.equal(status.tram[0], DISRUPTED, JSON.stringify(extra));
     assert.equal(status.bus[0], DISRUPTED, JSON.stringify(extra));
   }
   // The kind of vehicle alone is enough, basic or extended.
-  for (const [routeType, id] of [
+  for (const [routeType, id, routeId] of [
     [0, 'tram'],
     [900, 'tram'],
     [3, 'bus'],
     [702, 'bus'],
+    // A line opened since the table was written, its kind told.
+    [3, 'bus', '9999'],
   ]) {
-    const status = read([lineAlert('bus', 'Strajk.', entities({ routeType }))]);
+    const status = read([lineAlert('bus', 'Strajk.', entities({ routeType, routeId }))]);
     for (const line of ['tram', 'bus']) {
       assert.equal(status[line][0], line === id ? DISRUPTED : NORMAL, `${routeType} ${line}`);
     }
@@ -108,6 +112,44 @@ test('an alert naming stops or trips only is a notice, never a disruption', () =
   const line = read([lineAlert('bus', 'Objazd', entities({ routeId: '75' }, { stopId: '11511' }))]);
   assert.equal(line.bus[0], DISRUPTED);
   assert.equal(line.tram[0], NORMAL);
+});
+
+test('an alert about one trip of a line is a notice for that line', () => {
+  const trip = (routeId) => ({ routeId, trip: { tripId: 'x' } });
+  const status = read([lineAlert('bus', 'Kurs odwołany', entities(trip('75')))]);
+  assert.deepEqual(status, { tram: [NORMAL, ''], bus: [NOTICE, '75: Kurs odwołany'] });
+  // The agency next to a line is a detail of it.
+  const line = read([lineAlert('bus', 'Awaria', entities({ routeId: '75' }, { agencyId: '1' }))]);
+  assert.deepEqual([line.tram[0], line.bus[0]], [NORMAL, DISRUPTED]);
+  // With its agency in the same entity: still that trip alone.
+  const agency = entities({ agencyId: '1', trip: { tripId: 'x' } });
+  assert.equal(read([lineAlert('bus', 'Kurs odwołany', agency)]).bus[0], NOTICE);
+  // One trip of the tram 3, and the whole line 75: each its status.
+  const both = read([lineAlert('bus', 'Awaria', entities(trip('3'), { routeId: '75' }))]);
+  assert.deepEqual([both.tram[0], both.bus[0]], [NOTICE, DISRUPTED]);
+  // The line as a whole and one of its trips: the line.
+  for (const pair of [
+    [trip('75'), { routeId: '75' }],
+    [{ routeId: '75' }, trip('75')],
+  ]) {
+    assert.equal(read([lineAlert('bus', 'Awaria', entities(...pair))]).bus[0], DISRUPTED);
+  }
+});
+
+test('an alert about a train is a notice, never a disruption of the trams and buses', () => {
+  for (const entity of [
+    { routeType: 2 },
+    { routeType: 109 },
+    { routeId: 'S1' },
+    { routeId: '9999', routeType: 2 },
+  ]) {
+    const status = read([lineAlert('bus', 'Pociągi nie kursują', entities(entity))]);
+    assert.equal(status.tram[0], NOTICE, JSON.stringify(entity));
+    assert.equal(status.bus[0], NOTICE, JSON.stringify(entity));
+  }
+  // Next to a tram line: the trams are disrupted, the buses told.
+  const mixed = read([lineAlert('tram', 'Awaria', entities({ routeId: 'S1' }, { routeId: '3' }))]);
+  assert.deepEqual(mixed, { tram: [DISRUPTED, '3, S1: Awaria'], bus: [NOTICE, 'S1: Awaria'] });
 });
 
 test('accessibility, no-effect and future alerts leave the network running', () => {

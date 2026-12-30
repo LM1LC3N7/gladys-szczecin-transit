@@ -102,6 +102,11 @@ cards.
 - **Identity of a departure**: `trip.gtfs_id` changes between two reads of the
   same run and repeats inside a board. `start_date` + `service` (duty of the
   vehicle) + line + scheduled time was unique on every board read.
+- **Order**: a board is sorted by estimated time and the short one is the start
+  of the one of 22 hours; `estimated` equals `scheduled` without tracking.
+- **On demand**: `line.on_demand` is true for the 904 and 908, which only run when
+  ordered by phone (17 departures at 82521, none tracked). Never a certain
+  departure (`certain()` in `src/api/board.js`).
 - **Two departures of one line at the same minute are real** (33 cases in the
   GTFS of a week, e.g. the 73 at 18:41): never merge by line and time. No night
   bus was listed on two service days from 29 December to 6 January.

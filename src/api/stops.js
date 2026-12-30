@@ -9,7 +9,7 @@
 //   - which stops are near this house            (stopsNear);
 //   - which stops match "Plac Rodła"             (searchStops);
 //   - which stop is behind the number on a sign  (stopByCode);
-//   - whether a line is a tram or a bus          (lineKind).
+//   - whether a line is a tram, a bus or a train (lineKind).
 //
 // A number the table does not know may be a stop opened since: the board of
 // the operator decides (src/api/board.js), not this table.
@@ -51,16 +51,27 @@ export function isStopCode(code) {
 }
 
 /**
- * The kind of a line by its number, `tram` or `bus`; null for a line the
- * table does not know, or of another kind (an SKM train).
+ * The kind of a line by its number: `tram`, `bus`, or `train` for the SKM, the
+ * suburban trains (S1, S2…: the API documents the kind and lists no such line
+ * on 2026-12-30); null for a line the table does not know.
  * @param {string} number
- * @returns {'tram' | 'bus' | null}
+ * @returns {'tram' | 'bus' | 'train' | null}
  */
 export function lineKind(number) {
   kinds ??= JSON.parse(readFileSync(new URL('routes.json', DATA_DIR), 'utf8')).routes;
   const key = String(number);
   const kind = Object.hasOwn(kinds, key) ? kinds[key] : null;
-  return kind === 'tram' || kind === 'bus' ? kind : null;
+  return kindOfLine(kind, key);
+}
+
+/**
+ * The kind of a line, out of the kind the API gives it (null: unknown).
+ * @param {string | null} kind
+ * @param {string} number
+ */
+export function kindOfLine(kind, number) {
+  if (kind === 'tram' || kind === 'bus') return kind;
+  return kind === 'skm' || /^S\d+$/i.test(number) ? 'train' : null;
 }
 
 /**

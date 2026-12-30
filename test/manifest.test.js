@@ -15,7 +15,12 @@ import {
   MIN_LINES_POLL_FREQUENCY,
   MIN_POLL_FREQUENCY,
 } from '../src/config.js';
-import { DEPARTURE_THRESHOLDS, LINE_EVENTS, SCENE_TRIGGERS } from '../src/scenes/triggers.js';
+import {
+  DEPARTURE_THRESHOLDS,
+  LINE_EVENTS,
+  SCENE_TRIGGERS,
+  TRACKING,
+} from '../src/scenes/triggers.js';
 import { LINES } from '../src/api/lines.js';
 import { NETWORK } from '../src/network.js';
 import { SCENE_ACTIONS } from '../src/scenes/actions.js';
@@ -376,6 +381,19 @@ test('the trigger options are the values the code sends', () => {
       LINES.map((line) => line.id),
     );
   }
+});
+
+test('the scheduled departures only count for a scene that asks for them', () => {
+  const field = manifest.scene_triggers
+    .find((trigger) => trigger.key === SCENE_TRIGGERS.DEPARTURE_APPROACHING)
+    .fields.find(({ key }) => key === 'tracking');
+  assert.deepEqual(
+    field.options.map(({ value }) => value),
+    Object.values(TRACKING),
+  );
+  assert.equal(field.default, TRACKING.LIVE);
+  // Left empty, a filter matches everything: each crossing twice.
+  assert.equal(field.required, true);
 });
 
 test('every device field of a scene or a widget lists the integration devices', () => {

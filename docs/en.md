@@ -44,6 +44,17 @@ Departures tracked in real time are green, orange when they are late.
 Scheduled times carry a **~** and are grey: "~12 min" means "scheduled in 12
 minutes".
 
+### Trips on demand
+
+A few buses (lines **904** and **908** at the end of December 2026) only run
+when a rider ordered the trip by phone from the operator. They are shown with
+the mention **on demand, to book** in the summary of the stop and in the
+widget. The integration cannot know whether somebody ordered them: so they
+count neither in **Next departure**, **Departure 2**…, nor in the minutes given
+to the scenes, and they start no scene. The open data gives neither the number
+to call nor how long ahead: look for "Transport on demand" on the website of
+the operator.
+
 ## Watching other stops (work, school…)
 
 1. At the bottom of the configuration page, press **Find a stop**. Type the
@@ -74,9 +85,11 @@ after `@` and a name after `:`.
 **Stop:**
 
 - **Next departure**, **Departure 2**…: the minutes to wait. 999 means no
-  departure in the next 22 hours, or no data right now.
+  departure in the next 22 hours (trips on demand not counted), or no data
+  right now.
 - **Next departure route**…: the line ("3", "75").
-- **Next departures**: a summary, e.g. `75 3 min · 107 ~11 min`.
+- **Next departures**: a summary, e.g. `75 3 min · 107 ~11 min`, or
+  `904 ~8 min (on demand, to book)`.
 - **Stop message**: what the operator writes on the sign of the stop (a
   detour, a closed street), in Polish. Empty most of the time.
 
@@ -86,9 +99,14 @@ numbers of the lines in front. The operator writes it in Polish and often in
 English: with Gladys in French, the English text is shown.
 
 No service, reduced service, major delays or a severe alert are a disruption;
-any other announcement (a detour, a moved stop) is a notice. An alert about
-stops or single trips only is a notice. An alert that names no line counts for
-both the trams and the buses. Accessibility alerts are left out.
+any other announcement (a detour, a moved stop) is a notice. An alert only
+about stops, single trips (even when it names their line) or trains (SKM) is a
+notice. An alert that names no line counts for both the trams and the buses.
+Accessibility alerts are left out.
+
+The status comes from the alerts of the operator alone. Withdrawn trips are not
+always in them: on 30 December 2026 its website listed 11 of them while its
+alerts said nothing. So `Normal` means "no alert", not "every departure runs".
 
 ## Where the data comes from
 
@@ -98,17 +116,26 @@ both the trams and the buses. Accessibility alerts are left out.
   stops the interval gets longer by itself, to stay at half of that.
 - **Lines that come rarely**: the board of a busy stop only covers the next
   half hour or hour. When the line you want is not on it, the integration
-  reads the departures of the next 22 hours, every 15 minutes at most. A time
-  taken from there may be up to 15 minutes old.
+  reads the departures of the next 22 hours, every 15 minutes. A time taken
+  from there may be up to 15 minutes old. When the board of the stop
+  contradicts it in the meantime (a late bus), the 22 hours are read again,
+  every 2 minutes at most; while they cannot be, the bus stays on screen with a
+  **~**, at the earliest time still possible.
 - **Network status**: the open service alerts, every 5 minutes by default
   (60 seconds at the shortest).
 
 A departure whose announced delay makes no sense (more than 2 hours late, or
-15 minutes early) shows its scheduled time. Canceled departures are left out.
+15 minutes early) shows its scheduled time. Departures announced as canceled
+are left out.
+
+Some trips stop short of the usual terminus. The widget shows where they really
+go, which the scenes also receive (**Direction**); the summary only gives the
+line, and the note of the operator ("only as far as…") is not shown.
 
 When a server is overloaded, does not answer or no longer knows an address,
 the integration leaves it alone for a minute, then 2, 4… up to 6 hours, or as
-long as the server asks. One failed read changes nothing on the devices; after
+long as the server asks. When only the read of the 22 hours fails, it alone
+waits: the next departures keep coming. One failed read changes nothing on the devices; after
 3 failed reads in a row (or 5 minutes), they show 999, `Unknown` and “No data
 right now” until the next good read, and the status line of the integration
 says why.
@@ -119,6 +146,17 @@ says why.
 
 - **Departure approaching**: a departure gets under 1, 2, 3, 5, 10 or 15
   minutes. Example: "when the 75 is 5 minutes away, turn the hall light on".
+  - By default, only the departures **tracked live** count. A scheduled time
+    ("~") does not say whether the bus is late, nor whether it is coming. To
+    include them, choose "Also scheduled, not tracked" in **Departures that
+    count**.
+  - Each mark fires once per trip, even when the announced time goes up then
+    down again. Only a restart of the integration during the approach may fire
+    it again.
+  - A trip on demand starts nothing.
+  - The scene receives the line, the direction, the minutes and **Tracked or
+    scheduled** ("tracked live" or "scheduled, not tracked"), to put in a
+    message.
 - **Network status changed**: the trams or the buses are disrupted, get back
   to normal, or receive a notice. Example: "if the trams are disrupted, send
   me a message".
@@ -126,21 +164,25 @@ says why.
 **Actions:**
 
 - **Read the next departures**: e.g. a message every morning "Your 75 comes
-  in {{minutes}} minutes".
+  in {{minutes}} minutes ({{timing}})". Without a certain departure, the
+  minutes are empty and the number of departures is 0; the board still names
+  the trips on demand.
 - **Read the network status**: returns the status of the trams or of the
   buses, the alert message and `normal` (true or false).
 
 ## Troubleshooting
 
-| Message or symptom                                | What to do                                                                                             |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| "set the address of your house"                   | _Settings → Houses_: place the house on the map, then save the configuration of the integration again. |
-| "Gladys did not share the location of your house" | Reinstall the integration and accept the location access, or type stop numbers.                        |
-| "No Szczecin stop within 600 m of your house"     | Type the stop numbers yourself, with the help of **Find a stop**.                                      |
-| "Stop … does not exist"                           | Check the number with **Find a stop**: 5 digits. The operator may renumber a stop.                     |
-| "The Szczecin open data did not answer well…"     | Nothing to do: the integration tries again by itself at the time shown.                                |
-| "… dated … in the future: check the clock"        | The clock of the machine running Gladys is late: set it to network time.                               |
-| A stop stays at 999                               | No departure in the next 22 hours, or a line filter matching no line of the stop.                      |
+| Message or symptom                                | What to do                                                                                                   |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| "set the address of your house"                   | _Settings → Houses_: place the house on the map, then save the configuration of the integration again.       |
+| "Gladys did not share the location of your house" | Reinstall the integration and accept the location access, or type stop numbers.                              |
+| "No Szczecin stop within 600 m of your house"     | Type the stop numbers yourself, with the help of **Find a stop**.                                            |
+| "Stop … does not exist"                           | Check the number with **Find a stop**: 5 digits. The operator may renumber a stop.                           |
+| "The Szczecin open data did not answer well…"     | Nothing to do: the integration tries again by itself, after 1 minute then later and later (6 hours at most). |
+| "… dated … in the future: check the clock"        | The clock of the machine running Gladys is late: set it to network time.                                     |
+| "First reading… under way"                        | Wait for the first answer of the server, usually a few seconds, longer when it is down.                      |
+| A stop stays at 999                               | No certain departure in the next 22 hours, or a line filter matching no line of the stop.                    |
+| A line that calls there is missing                | The board of the operator omits it when its terminus is just after, at the same place (58, 59 at 11511).     |
 
 ## Privacy, data and licences
 

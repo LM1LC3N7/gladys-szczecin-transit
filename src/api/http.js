@@ -85,7 +85,8 @@ export function setHttpClock(next = {}) {
 
 /**
  * The paused sources, by key: origin + path (each stop and the alerts pause
- * apart), and the API as a whole for a 429 (its limit counts every endpoint).
+ * apart), a key of its own for a request that fails alone (the board of 22
+ * hours of a stop, `pauseKey`), and the API as a whole for a 429 (its limit counts every endpoint).
  * @type {Map<string, { until: number, failures: number }>}
  */
 const pauses = new Map();
@@ -301,16 +302,19 @@ export async function resetPauseStore() {
  *
  * @param {string} url
  * @param {{ headers?: Record<string, string>, timeoutMs?: number, pauseGone?: boolean,
- *   limitKey?: string }} [options] `timeoutMs` covers the answer and its body;
- *   `limitKey` is what a 429 pauses, when a limit covers more than one address
+ *   limitKey?: string, pauseKey?: string }} [options] `timeoutMs` covers the
+ *   answer and its body; `limitKey` is what a 429 pauses, when a limit covers
+ *   more than one address; `pauseKey` what a 5xx or no answer pauses, when the
+ *   other requests to the address may still be answered
  * @returns {Promise<Response>}
  */
 export async function request(
   url,
-  { headers = {}, timeoutMs = REQUEST_TIMEOUT_MS, pauseGone = false, limitKey } = {},
+  { headers = {}, timeoutMs = REQUEST_TIMEOUT_MS, pauseGone = false, limitKey, pauseKey } = {},
 ) {
-  const key = sourceKey(url);
-  for (const paused of limitKey ? [limitKey, key] : [key]) {
+  const address = sourceKey(url);
+  const key = pauseKey ?? address;
+  for (const paused of new Set([limitKey ?? address, address, key])) {
     const left = keyPausedFor(paused);
     if (left > 0) throw new SourcePausedError(paused, left, pauses.get(paused)?.status);
   }
@@ -327,7 +331,8 @@ export async function request(
   const gone = pauseGone && (response.status === 404 || response.status === 410);
   if (response.status === 429 || response.status >= 500 || gone) {
     recordFailure(
-      response.status === 429 && limitKey ? limitKey : key,
+      // An address that is gone is gone for all its requests.
+      response.status === 429 ? (limitKey ?? address) : gone ? address : key,
       retryAfterMs(response.headers.get('retry-after'), response.headers.get('date'), clock.now()),
       0,
       response.status,

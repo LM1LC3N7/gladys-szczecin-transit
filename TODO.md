@@ -20,11 +20,26 @@
 - **`gtfs_id` is not an identity** (see CLAUDE.md): duty + line + scheduled
   time.
 - **Full boards**: a line filter reads 50 departures; when that is not enough,
-  the 22 hours are read, every 15 minutes at most.
+  the 22 hours are read and kept 15 minutes. A departure they put before the
+  end of the short board, which does not list it, is late or withdrawn: read
+  again (every 2 minutes at most), else kept as scheduled, never "no departure".
+  The heavy board has its own pause.
+- **Trips on demand** (`line.on_demand`, never tracked on 2026-12-30): in the
+  summary and the widget with "on demand, to book"; not in the countdowns, the
+  minutes nor the count of the scene action; no scene event, even if tracked.
+- **Scenes**: `tracking` select (`live` by default, `all`), required, because the
+  core refuses a checkbox in a trigger and an empty filter matches everything.
+  One event per mark and run, kept in memory: a restart during an approach may
+  repeat it.
+- **Status line**: no delay to the next try (it is sent once and stays), not
+  "connected" before the first good read.
 - **Shared limit**: a 429 pauses the whole API; the refresh stays at 50 boards a
   minute, the interval getting longer above 25 stops at 30 s.
 - **An alert that names no known line** counts for the trams and the buses; one
-  that names stops or trips only is a notice.
+  that is only about stops, single trips (with or without their line) or trains
+  is a notice. No SKM line is in the API today: `S` + digits is read as a train.
+- **Told in the docs, not solved**: withdrawn trips absent from the alerts, the
+  note of a trip (`trip.note`), the lines 58 and 59 missing at 11511.
 - **No logo**: the logo of the authority holds the griffin of the city's arms,
   CC0 waives no trademark right, and no press or brand page was found. The cover
   is the generated card of the sister integrations.

@@ -10,7 +10,11 @@
 // the first failure, is "in outage": its blueprint publishes its "unknown"
 // states once (`outageStates`), and the status line of the integration says
 // so (`setOutageListener`, read by src/status.js). The next good read lifts
-// it and publishes the real values again.
+// it and publishes the real values again. The explanation kept is the lasting
+// one (`lastingMessage`, src/api/client.js): it stays on screen for hours.
+//
+// The very first good read is told too: before it, nothing proves that
+// the source answers, and the status line does not say "connected".
 //
 // Times are read on the monotonic clock: a wall clock jump neither declares
 // nor hides an outage.
@@ -27,12 +31,16 @@ export const OUTAGE_AFTER_MS = 5 * 60_000;
  */
 const failing = new Map();
 
+/** The devices read well at least once. @type {Set<string>} */
+const readOnce = new Set();
+
 /** @type {(() => unknown) | null} */
 let listener = null;
 
 /**
- * Called when a device enters or leaves an outage (the entry point reports
- * the connection status again). Errors of the listener are its own.
+ * Called when a device is the first one read, enters or leaves an outage,
+ * or fails for another reason during one (the entry point reports the
+ * connection status again). Errors of the listener are its own.
  * @param {(() => unknown) | null} fn
  */
 export function setOutageListener(fn) {
@@ -52,7 +60,7 @@ function notify() {
  * One more failed read of a device.
  *
  * @param {string} key the blueprint key
- * @param {{ userMessage?: { en: string, fr: string } }} [err]
+ * @param {{ lastingMessage?: { en: string, fr: string } }} [err]
  * @param {number} [now] monotonic clock, for tests
  * @returns {{ entered: boolean, inOutage: boolean }} `entered`: this failure
  *   started the outage (publish the unknown states, once)
@@ -60,9 +68,13 @@ function notify() {
 export function recordReadFailure(key, err, now = performance.now()) {
   const entry = failing.get(key) ?? { failures: 0, since: now, inOutage: false };
   entry.failures += 1;
-  if (err?.userMessage) entry.userMessage = err.userMessage;
+  const told = entry.userMessage?.en;
+  if (err?.lastingMessage) entry.userMessage = err.lastingMessage;
   failing.set(key, entry);
-  if (entry.inOutage) return { entered: false, inOutage: true };
+  if (entry.inOutage) {
+    if (entry.userMessage?.en !== told) notify();
+    return { entered: false, inOutage: true };
+  }
   if (entry.failures >= OUTAGE_AFTER_FAILURES || now - entry.since >= OUTAGE_AFTER_MS) {
     entry.inOutage = true;
     notify();
@@ -79,12 +91,14 @@ export function recordReadFailure(key, err, now = performance.now()) {
 export function recordReadSuccess(key) {
   const entry = failing.get(key);
   failing.delete(key);
-  if (entry?.inOutage) {
-    notify();
-    return true;
-  }
-  return false;
+  const first = readOnce.size === 0;
+  readOnce.add(key);
+  if (first || entry?.inOutage) notify();
+  return entry?.inOutage === true;
 }
+
+/** Whether one of these devices was read well since the start. @param {string[]} keys */
+export const anyReadOnce = (keys) => keys.some((key) => readOnce.has(key));
 
 /**
  * The devices in outage, among the given keys, with the last explanation
@@ -101,4 +115,5 @@ export function outageOf(keys) {
 /** Forget every failure (configuration change, and tests). */
 export function clearOutages() {
   failing.clear();
+  readOnce.clear();
 }

@@ -15,6 +15,10 @@
 // answer, and one "Stop message" with what the operator writes on the sign of
 // the stop (a detour, a closed street), in Polish, empty most of the time.
 //
+// A trip on demand only runs when a rider ordered it by phone: it is written in
+// the summary, with that mention, and is never one of the "Departure n", on
+// which a scene may count.
+//
 // None of them keeps an history, and the states that did not move are not even
 // published (see stateCache.js): a countdown re-read every minute is the one
 // value whose past is worth nothing and whose storage cost is the highest.
@@ -30,7 +34,7 @@ import { gladysPollFrequency, stopPlatformId, stopPollSeconds } from '../config.
 import { TEXT_FEATURE_RANGE } from './featureRange.js';
 import { changedStates } from './stateCache.js';
 import { publishDeviceStates } from './publish.js';
-import { fetchDepartures } from '../api/board.js';
+import { certain, fetchDepartures } from '../api/board.js';
 import { stopByCode } from '../api/stops.js';
 import { NETWORK } from '../network.js';
 
@@ -48,6 +52,9 @@ export const departureRouteFeatureKey = (rank) => `departure_${rank}_route`;
 export const SUMMARY_FEATURE = 'departures';
 export const MESSAGE_FEATURE = 'message';
 
+/** What is said of a trip on demand, wherever it is shown. */
+export const ON_DEMAND = { en: 'on demand, to book', fr: 'à la demande, à réserver' };
+
 const LABELS = {
   en: {
     departure: (rank) => (rank === 1 ? 'Next departure' : `Departure ${rank}`),
@@ -55,6 +62,7 @@ const LABELS = {
     summary: 'Next departures',
     message: 'Stop message',
     none: 'No upcoming departure',
+    onDemand: ON_DEMAND.en,
     stop: 'stop',
   },
   fr: {
@@ -63,14 +71,15 @@ const LABELS = {
     summary: 'Prochains passages',
     message: 'Message de l’arrêt',
     none: 'Aucun passage à venir',
+    onDemand: ON_DEMAND.fr,
     stop: 'arrêt',
   },
 };
 
 /**
  * One-line board: "75 3 min · 75 11 min · 53 ~14 min". A scheduled time (no
- * real-time tracking) carries a "~".
- * @param {{ route: string, minutes: number, realtime?: boolean }[]} departures
+ * real-time tracking) carries a "~", a trip on demand its mention.
+ * @param {{ route: string, minutes: number, realtime?: boolean, onDemand?: boolean }[]} departures
  * @param {string} language
  */
 export function formatSummary(departures, language = 'fr') {
@@ -80,9 +89,23 @@ export function formatSummary(departures, language = 'fr') {
   return departures
     .map(
       (departure) =>
-        `${departure.route} ${departure.realtime === false ? '~' : ''}${departure.minutes} min`,
+        `${departure.route} ${departure.realtime === false ? '~' : ''}${departure.minutes} min` +
+        (departure.onDemand ? ` (${LABELS[language].onDemand})` : ''),
     )
     .join(' · ');
+}
+
+/**
+ * The departures a summary writes: the next `max` certain ones, and as many
+ * on demand, which never take the place of a certain one.
+ * @template {{ onDemand?: boolean }} T
+ * @param {T[]} departures soonest first
+ * @param {number} max
+ * @returns {T[]}
+ */
+export function summaryRows(departures, max) {
+  const left = { certain: max, onDemand: max };
+  return departures.filter(({ onDemand }) => (left[onDemand ? 'onDemand' : 'certain'] -= 1) >= 0);
 }
 
 /** What every stop device name starts with. */
@@ -254,14 +277,17 @@ export function createStopBlueprint(stop, polled = 1) {
     async onPoll(gladys, config) {
       const ids = gladys.externalIds(DEVICE_TYPE, platformId);
       const reading = await this.read(config);
-      const { departures } = reading;
+      const departures = certain(reading.departures);
 
       logger.info(`Stop ${platformId}: ${departures.length} departure(s) upcoming`);
 
       const states = [
         {
           device_feature_external_id: ids.feature(SUMMARY_FEATURE),
-          text: formatSummary(departures.slice(0, config.max_departures), config.language),
+          text: formatSummary(
+            summaryRows(reading.departures, config.max_departures),
+            config.language,
+          ),
         },
         { device_feature_external_id: ids.feature(MESSAGE_FEATURE), text: reading.message },
       ];

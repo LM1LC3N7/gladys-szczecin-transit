@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   fold,
   isStopCode,
+  kindOfLine,
   lineKind,
   normalizeRoute,
   searchStops,
@@ -50,6 +51,9 @@ test('the kind of a line: tram, bus, or unknown', () => {
   assert.equal(lineKind('75'), 'bus');
   assert.equal(lineKind('523'), 'bus');
   assert.equal(lineKind('9999'), null);
+  assert.equal(lineKind('S1'), 'train');
+  assert.equal(kindOfLine('skm', '20'), 'train');
+  assert.equal(kindOfLine('ferry', '20'), null);
   assert.equal(lineKind('constructor'), null);
 });
 

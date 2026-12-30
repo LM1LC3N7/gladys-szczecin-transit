@@ -58,6 +58,7 @@ export function departure(
     service = '075-01',
     canceled = false,
     departing = false,
+    onDemand = false,
     gtfsId = 1000,
   } = {},
 ) {
@@ -69,7 +70,7 @@ export function departure(
       type: 'DAY',
       subtype: 'NORMAL',
       vehicle_type: 'BUS',
-      on_demand: false,
+      on_demand: onDemand,
       disruption: false,
       disruption_url: null,
     },
@@ -92,6 +93,27 @@ export function departure(
     },
     request_stop: false,
     vehicle: null,
+  };
+}
+
+/**
+ * A server whose boards follow the clock: `runs(ms)` gives the departures at
+ * that time (`at`, ms, instead of `minutes`), sorted and cut as the API does.
+ * @param {{ now: number }} clock
+ * @param {(now: number) => object[]} runs
+ */
+export function liveBoards(clock, runs) {
+  return (url) => {
+    const limit = Number(new URL(url).searchParams.get('limit'));
+    const { now } = clock;
+    const next = runs(now)
+      .filter(({ at }) => at >= now)
+      .sort((a, b) => a.at - b.at)
+      .slice(0, limit || undefined);
+    return boardAnswer(
+      now,
+      next.map(({ at, ...options }) => ({ ...options, minutes: (at - now) / 60_000 })),
+    );
   };
 }
 

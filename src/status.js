@@ -6,14 +6,15 @@
 // "connected" and stops there — it says what the user has to do next, in the
 // order they have to do it:
 //   1. nothing to show yet: locate the house in Gladys, or type a stop number;
-//   2. devices waiting: open the Discovery tab and press "Add";
-//   3. everything added: what is watched, and where the data comes from.
+//   2. devices added, none read yet: the reading is under way;
+//   3. devices waiting: open the Discovery tab and press "Add";
+//   4. everything added: what is watched, and where the data comes from.
 //
 // Each message fits in a couple of lines of the Configuration screen.
 // -----------------------------------------------------------------------------
 
 import { buildBlueprints } from './devices/index.js';
-import { outageOf } from './devices/outage.js';
+import { anyReadOnce, outageOf } from './devices/outage.js';
 import { getSuggestions } from './devices/suggestions.js';
 import { DEVICE_TYPE as STOP_TYPE } from './devices/stop.js';
 import { NETWORK } from './network.js';
@@ -99,13 +100,25 @@ export function describeStatus(gladys, config) {
     };
   }
 
+  // Added, and nothing read yet: "connected" is only said of a source that
+  // answered.
+  if (created.length > 0 && !anyReadOnce(created.map(({ key }) => key))) {
+    return {
+      connected: false,
+      message: {
+        en: `First reading of the Szczecin open data under way…${credit.en}`,
+        fr: `Première lecture des données ouvertes de Szczecin en cours…${credit.fr}`,
+      },
+    };
+  }
+
   if (waiting.length > 0) {
     const what = inventory(waiting);
     return {
       connected: true,
       message: {
-        en: `Ready: ${what.en} to add. Open the “Discover” tab of this integration and press “Add”.${houseHint.en}`,
-        fr: `Prêt : ${what.fr} à ajouter. Ouvrez l’onglet « Découverte » de cette intégration et cliquez sur « Ajouter ».${houseHint.fr}`,
+        en: `Ready: ${what.en} to add. Open the “Discover” tab of this integration and press “Add”.${houseHint.en}${credit.en}`,
+        fr: `Prêt : ${what.fr} à ajouter. Ouvrez l’onglet « Découverte » de cette intégration et cliquez sur « Ajouter ».${houseHint.fr}${credit.fr}`,
       },
     };
   }

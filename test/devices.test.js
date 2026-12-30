@@ -27,7 +27,7 @@ import {
   refreshDeviceNow,
 } from '../src/devices/index.js';
 import { clearBoards } from '../src/api/board.js';
-import { formatSummary, NO_DEPARTURE_MINUTES } from '../src/devices/stop.js';
+import { formatSummary, NO_DEPARTURE_MINUTES, summaryRows } from '../src/devices/stop.js';
 
 const STOP = 'transit-stop:11511';
 const config = normalizeConfig({
@@ -185,6 +185,45 @@ test('the summary: "~" for a scheduled time', () => {
     { route: '75', minutes: 14, realtime: false },
   ];
   assert.match(formatSummary(departures, 'en'), /^3 0 min · 75 ~14 min$/);
+});
+
+test('a trip on demand is in the summary with its mention, never a counted departure', async () => {
+  const onDemand = { line: '904', delay: null, onDemand: true };
+  stubFetch(
+    routes({
+      [board('11511')]: boardAnswer(Date.now(), [
+        { ...onDemand, minutes: 2.5 },
+        { minutes: 8.5 },
+        { ...onDemand, minutes: 62.5 },
+      ]),
+    }),
+  );
+  const gladys = createFakeGladys();
+  await pollDevice(gladys, { external_id: STOP }, config);
+  const states = shown(gladys);
+  assert.equal(states[`${STOP}:departure_1`], 8);
+  assert.equal(states[`${STOP}:departure_1_route`], '75');
+  assert.equal(states[`${STOP}:departure_2`], NO_DEPARTURE_MINUTES);
+  assert.equal(
+    states[`${STOP}:departures`],
+    '904 ~2 min (à la demande, à réserver) · 75 8 min · 904 ~62 min (à la demande, à réserver)',
+  );
+  assert.match(
+    formatSummary([{ route: '904', minutes: 3, realtime: false, onDemand: true }], 'en'),
+    /^904 ~3 min \(on demand, to book\)$/,
+  );
+});
+
+test('the summary: trips on demand never take the place of the certain ones', () => {
+  const row = (minutes, onDemand) => ({ minutes, onDemand });
+  const rows = summaryRows(
+    [row(1, true), row(2, true), row(3, true), row(4, false), row(5, false), row(6, false)],
+    2,
+  );
+  assert.deepEqual(
+    rows.map(({ minutes }) => minutes),
+    [1, 2, 4, 5],
+  );
 });
 
 test('search_stops lists the numbers with the directions of their lines', async () => {

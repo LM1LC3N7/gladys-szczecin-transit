@@ -31,7 +31,8 @@ import {
   linesBlueprint,
 } from '../devices/index.js';
 import { sharedReading } from '../devices/readings.js';
-import { DEVICE_TYPE as STOP_TYPE } from '../devices/stop.js';
+import { DEVICE_TYPE as STOP_TYPE, ON_DEMAND } from '../devices/stop.js';
+import { certain } from '../api/board.js';
 import { STATUS_LABELS } from '../devices/lineStatus.js';
 import { ApiError } from '../api/client.js';
 import { LINE_STATUS } from '../api/lines.js';
@@ -125,16 +126,16 @@ function formatMinutes(minutes) {
 }
 
 /**
- * The card of a stop: the next departure as a tile, the board below.
+ * The card of a stop: the next departure as a tile, the board below. A trip on
+ * demand is a row that says so, never the tile.
  *
  * @param {string} name
- * @param {{ departures: { route: string, minutes: number, delaySeconds?: number }[],
- *   message: string }} reading
+ * @param {{ departures: { route: string, minutes: number, delaySeconds?: number,
+ *   onDemand?: boolean }[], message: string }} reading
  */
 export function departuresContent(name, { departures, message }) {
   const components = [heading(name)];
-  const [next] = departures;
-  if (!next) {
+  if (departures.length === 0) {
     components.push(
       body({
         en: `No upcoming departure.${message ? ` ${message}` : ''}`,
@@ -145,28 +146,30 @@ export function departuresContent(name, { departures, message }) {
   }
 
   const scheduled = departures.slice(0, BOARD_ROWS).some((departure) => !departure.realtime);
-  components.push({
-    type: 'value',
-    value: next.minutes,
-    unit: 'min',
-    label: routeLabel(next, 24),
-    icon: 'clock',
-    color: next.realtime ? SUCCESS : NEUTRAL,
-  });
+  const [next] = certain(departures);
+  if (next) {
+    components.push({
+      type: 'value',
+      value: next.minutes,
+      unit: 'min',
+      label: routeLabel(next, 24),
+      icon: 'clock',
+      color: next.realtime ? SUCCESS : NEUTRAL,
+    });
+  }
   components.push({
     type: 'status',
     items: departures.slice(0, BOARD_ROWS).map((departure) => ({
       label: routeLabel(departure, 40),
-      value: departure.realtime
-        ? formatMinutes(departure.minutes)
-        : formatScheduled(departure.minutes),
+      value: formatWait(departure),
       // Green is a vehicle the operator tracks, grey the timetable; a tracked
       // one more than five minutes late is worth a glance before leaving.
-      color: !departure.realtime
-        ? NEUTRAL
-        : (departure.delaySeconds ?? 0) > 300
-          ? WARNING
-          : SUCCESS,
+      color:
+        !departure.realtime || departure.onDemand
+          ? NEUTRAL
+          : (departure.delaySeconds ?? 0) > 300
+            ? WARNING
+            : SUCCESS,
     })),
   });
   // Two texts at most in a card, the heading included: what the operator
@@ -199,6 +202,16 @@ function routeLabel(departure, max) {
 /** A scheduled countdown, marked "~". */
 function formatScheduled(minutes) {
   return minutes === 0 ? { en: '~ Now', fr: '~ À l’arrêt' } : `~${minutes} min`;
+}
+
+/** The wait of a row, with the mention of a trip on demand. */
+function formatWait({ minutes, realtime, onDemand }) {
+  const wait = realtime ? formatMinutes(minutes) : formatScheduled(minutes);
+  if (!onDemand) return wait;
+  return {
+    en: `${wait.en ?? wait}, ${ON_DEMAND.en}`,
+    fr: `${wait.fr ?? wait}, ${ON_DEMAND.fr}`,
+  };
 }
 
 const LINE_COLORS = {

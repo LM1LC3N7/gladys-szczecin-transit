@@ -15,17 +15,23 @@ import {
 } from './http.js';
 import { NETWORK } from '../network.js';
 
-/** Error of the open data, with the explanation the user can act on. */
+/**
+ * Error of the open data, with the explanation the user can act on:
+ * `userMessage` says it now, `lastingMessage` without what changes by the
+ * minute ("next try in 2 min"), for what stays on screen (the status line).
+ */
 export class ApiError extends Error {
   /**
    * @param {string} message technical message, for the logs
-   * @param {{ status?: number, userMessage?: { en: string, fr: string } }} [details]
+   * @param {{ status?: number, userMessage?: { en: string, fr: string },
+   *   lastingMessage?: { en: string, fr: string } }} [details]
    */
-  constructor(message, { status, userMessage } = {}) {
+  constructor(message, { status, userMessage, lastingMessage = userMessage } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.userMessage = userMessage;
+    this.lastingMessage = lastingMessage;
   }
 }
 
@@ -66,39 +72,50 @@ export function clearRefusals() {
   refusals.clear();
 }
 
-/** The message of a paused source. */
-function pausedMessage(key, retryInMs) {
+/** The messages of a paused source: now, and as long as it lasts. */
+function pausedMessages(key, retryInMs) {
   const minutes = Math.max(1, Math.ceil(retryInMs / 60_000));
   const why = refusals.get(key) ?? {
     en: 'The Szczecin open data did not answer well lately.',
     fr: 'Les données ouvertes de Szczecin ont mal répondu ces derniers temps.',
   };
   return {
-    en: `${why.en} Next try in ${minutes} min.`,
-    fr: `${why.fr} Prochain essai dans ${minutes} min.`,
+    userMessage: {
+      en: `${why.en} Next try in ${minutes} min.`,
+      fr: `${why.fr} Prochain essai dans ${minutes} min.`,
+    },
+    lastingMessage: {
+      en: `${why.en} The integration tries again by itself.`,
+      fr: `${why.fr} L’intégration réessaie toute seule.`,
+    },
   };
 }
 
 /**
  * GET one address.
  * @param {string} url
- * @param {{ label: string, accept: string, limitKey?: string,
+ * @param {{ label: string, accept: string, limitKey?: string, pauseKey?: string,
  *   refusal?: (status: number, body: string) => { en: string, fr: string } | null }} options
  *   `label` names it in the logs; `refusal` reads a 404 or a 410
  * @returns {Promise<Response>} an OK response
  */
-async function get(url, { label, accept, limitKey, refusal }) {
+async function get(url, { label, accept, limitKey, pauseKey, refusal }) {
   const key = sourceKey(url);
   let response;
   try {
     // An address taken off the server is asked again ever later, not once per
     // refresh without end.
-    response = await request(url, { headers: { Accept: accept }, pauseGone: true, limitKey });
+    response = await request(url, {
+      headers: { Accept: accept },
+      pauseGone: true,
+      limitKey,
+      pauseKey,
+    });
   } catch (err) {
     if (err instanceof SourcePausedError) {
       throw new ApiError(`${label}: ${err.message}`, {
         status: err.status,
-        userMessage: pausedMessage(err.source, err.retryInMs),
+        ...pausedMessages(err.source, err.retryInMs),
       });
     }
     throw new ApiError(`${label} unreachable: ${err.message}`);
@@ -127,15 +144,16 @@ async function get(url, { label, accept, limitKey, refusal }) {
  * GET an endpoint of the API, as JSON. The documentation promises a `data`
  * member: without it the answer is not one of the API.
  * @param {string} url
- * @param {{ label: string, maxBytes?: number,
+ * @param {{ label: string, maxBytes?: number, pauseKey?: string,
  *   refusal?: (status: number, body: string) => { en: string, fr: string } | null }} options
  * @returns {Promise<unknown>} the `data` of the answer
  */
-export async function readApi(url, { label, maxBytes, refusal }) {
+export async function readApi(url, { label, maxBytes, pauseKey, refusal }) {
   const response = await get(url, {
     label,
     accept: 'application/json',
     limitKey: NETWORK.api.limitKey,
+    pauseKey,
     refusal,
   });
   let text;

@@ -16,6 +16,7 @@ import {
   boardAnswer,
   forgetAll,
   lineAlert,
+  whole,
 } from './helpers/fixtures.js';
 import { normalizeConfig } from '../src/config.js';
 import { pollDevice } from '../src/devices/index.js';
@@ -23,6 +24,7 @@ import { clearPollSchedule } from '../src/devices/pollSchedule.js';
 import {
   OUTAGE_AFTER_FAILURES,
   OUTAGE_AFTER_MS,
+  outageOf,
   recordReadFailure,
   recordReadSuccess,
   setOutageListener,
@@ -90,11 +92,16 @@ test('a stale alerts header: "Inconnu" with its cause, then the outage in the st
   for (let i = 0; i < OUTAGE_AFTER_FAILURES; i += 1) {
     assert.ok((await poll(gladys, LINES_ID)) instanceof Error);
   }
-  assert.match(describeStatus(gladys, config).message.fr, /alertes de Szczecin.*60 min/);
+  // Without the minutes, which would stand still for hours.
+  assert.match(describeStatus(gladys, config).message.fr, /alertes de Szczecin ne sont plus mises/);
+  assert.doesNotMatch(describeStatus(gladys, config).message.fr, /\d+ min/);
   // The cause stays on every line, not only in the status line.
   for (const line of ['tram', 'bus']) {
     assert.equal(lastText(gladys, `${LINES_ID}:line_${line}_status`), 'Inconnu');
-    assert.match(lastText(gladys, `${LINES_ID}:line_${line}_message`), /depuis 60 min/);
+    assert.equal(
+      lastText(gladys, `${LINES_ID}:line_${line}_message`),
+      'Les alertes de Szczecin ne sont plus mises à jour : état du réseau inconnu.',
+    );
   }
 });
 
@@ -171,7 +178,8 @@ test('a stop whose feed keeps failing shows 999, no route and "no data", then re
   await poll(gladys, STOP_ID);
   await poll(gladys, STOP_ID);
   assert.equal(lastState(gladys, `${STOP_ID}:departure_1`), 2);
-  assert.equal(reports, 0);
+  // Told of the first good read, not of these.
+  assert.equal(reports, 1);
   // The third: unknown everywhere, and the status line told.
   const err = await poll(gladys, STOP_ID);
   assert.ok(err instanceof Error);
@@ -181,7 +189,7 @@ test('a stop whose feed keeps failing shows 999, no route and "no data", then re
   assert.equal(lastText(gladys, `${STOP_ID}:departure_1_route`), '');
   assert.equal(lastText(gladys, `${STOP_ID}:departures`), NO_DATA_SUMMARY.fr);
   assert.equal(lastText(gladys, `${STOP_ID}:message`), '');
-  assert.equal(reports, 1);
+  assert.equal(reports, 2);
   const published = gladys.published.length;
   await poll(gladys, STOP_ID);
   assert.equal(gladys.published.length, published, 'the unknown states are published once');
@@ -189,7 +197,9 @@ test('a stop whose feed keeps failing shows 999, no route and "no data", then re
   // The status line names it; every created device down is not "connected".
   const status = describeStatus(gladys, config);
   assert.equal(status.connected, true, 'the lines device still reads');
-  assert.match(status.message.fr, /Prochain essai/);
+  // Sent once, on screen for hours: no delay to the next try, it grows.
+  assert.match(status.message.fr, /ont mal répondu.*réessaie toute seule/);
+  assert.doesNotMatch(status.message.fr, /Prochain essai|\d+ min/);
   assert.match(status.message.fr, /1 appareil/);
 
   // Back: real values again, and the status line told.
@@ -198,8 +208,88 @@ test('a stop whose feed keeps failing shows 999, no route and "no data", then re
   clearPauses();
   assert.equal(await poll(gladys, STOP_ID), 'ok');
   assert.equal(lastState(gladys, `${STOP_ID}:departure_1`), 2);
+  assert.equal(reports, 3);
+  assert.doesNotMatch(describeStatus(gladys, config).message.fr, /mal répondu/);
+});
+
+test('another cause during an outage is told, the same one is not told again', () => {
+  let reports = 0;
+  setOutageListener(() => {
+    reports += 1;
+  });
+  const down = { lastingMessage: { en: 'down', fr: 'en panne' } };
+  for (let i = 0; i < 6; i += 1) recordReadFailure('a', down, i);
+  assert.equal(reports, 1);
+  // A failure without an explanation keeps the last one.
+  recordReadFailure('a', new Error('timeout'), 7);
+  assert.equal(reports, 1);
+  recordReadFailure('a', { lastingMessage: { en: 'gone', fr: 'parti' } }, 8);
   assert.equal(reports, 2);
-  assert.doesNotMatch(describeStatus(gladys, config).message.fr, /Prochain essai/);
+  assert.equal(outageOf(['a']).userMessage.en, 'gone');
+});
+
+test('nothing read yet is not "connected"', async () => {
+  const gladys = createdGladys();
+  const status = () => describeStatus(gladys, config);
+  const statuses = [];
+  setOutageListener(() => statuses.push(status()));
+  assert.equal(status().connected, false);
+  assert.match(status().message.en, /^First reading of the Szczecin open data under way/);
+  assert.match(status().message.fr, /^Première lecture .* en cours/);
+  // The server down at the start: still not, before the outage is declared.
+  stubFetch({ [BOARD]: { status: 503, body: '' } });
+  await poll(gladys, STOP_ID);
+  assert.equal(status().connected, false);
+  // The first good read tells the status line, the next one does not.
+  stubFetch({ [BOARD]: boardAnswer(Date.now(), [{ minutes: 2.1 }]) });
+  await poll(gladys, STOP_ID);
+  await poll(gladys, STOP_ID);
+  // Nor does the first one of another device: the line says the same.
+  stubFetch(alertsRoutes([]));
+  await poll(gladys, LINES_ID);
+  assert.equal(statuses.length, 1);
+  assert.equal(statuses[0].connected, true);
+  assert.match(statuses[0].message.fr, /^Connecté\./);
+});
+
+test('the board of 22 hours down: the short one read each minute, the heavy one ever later', async (t) => {
+  let ms = 0;
+  const wall = Date.UTC(2026, 11, 30, 12);
+  t.mock.method(Date, 'now', () => wall + ms);
+  t.mock.method(performance, 'now', () => 1_000_000 + ms);
+  const gladys = createdGladys();
+  const id = 'transit-stop:11511@84';
+  gladys.devices = [
+    {
+      external_id: id,
+      name: 'The 84',
+      params: [
+        { name: 'stop_code', value: '11511' },
+        { name: 'routes', value: '84' },
+      ],
+    },
+  ];
+  const minute = () => ms / 60_000;
+  const asked = { short: [], heavy: [] };
+  stubFetch({
+    [whole('11511')]: () => {
+      asked.heavy.push(minute());
+      return { status: 500, body: '' };
+    },
+    [BOARD]: () => {
+      asked.short.push(minute());
+      const others = Array.from({ length: 49 }, (_, index) => ({ minutes: 1 + index }));
+      return boardAnswer(wall + ms, [{ minutes: 40.5 - minute(), line: '84' }, ...others]);
+    },
+  });
+  const results = [];
+  for (; minute() < 32; ms += 60_000) {
+    results.push(await pollDevice(gladys, { external_id: id }, config).catch((err) => err));
+    assert.equal(lastState(gladys, `${id}:departure_1`), 40 - minute());
+  }
+  assert.ok(results.every((one) => one === undefined));
+  assert.equal(asked.short.length, 32);
+  assert.deepEqual(asked.heavy, [0, 1, 3, 7, 15, 31]);
 });
 
 test('every created device in outage: the integration is not "connected"', async () => {
@@ -210,7 +300,7 @@ test('every created device in outage: the integration is not "connected"', async
     await poll(gladys, LINES_ID);
   }
   assert.equal(lastText(gladys, `${LINES_ID}:line_tram_status`), 'Inconnu');
-  assert.match(lastText(gladys, `${LINES_ID}:line_tram_message`), /ont mal répondu/);
+  assert.match(lastText(gladys, `${LINES_ID}:line_tram_message`), /ont mal répondu.*toute seule/);
   const status = describeStatus(gladys, config);
   assert.equal(status.connected, false);
   assert.match(status.message.en, /Every device shows/);

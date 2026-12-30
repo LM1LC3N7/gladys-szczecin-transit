@@ -118,7 +118,7 @@ export function createLineStatusBlueprint() {
      * the failure has one (an alerts header gone stale): published once.
      */
     outageStates(gladys, config, err) {
-      const cause = err?.userMessage?.[config.language] ?? err?.userMessage?.en ?? '';
+      const cause = err?.lastingMessage?.[config.language] ?? '';
       const ids = gladys.externalIds(DEVICE_TYPE, PLATFORM_ID);
       return LINES.flatMap((line) => [
         {

@@ -186,7 +186,10 @@ test('getConfig failing on `connected` is tried again, then the app starts', asy
   assert.equal(gladys.getConfigCalls, 2);
   assert.equal(gladys.discovered.length, 1);
   await until(() => calls.some((call) => call.url.includes(BOARD)), 'the first read');
-  assert.equal(gladys.connectionStatuses.at(-1).connected, true);
+  // Not "connected" on the configuration alone: on the first good read.
+  assert.equal(gladys.connectionStatuses[1].connected, false);
+  assert.match(gladys.connectionStatuses[1].message.fr, /^Première lecture/);
+  await until(() => gladys.connectionStatuses.at(-1).connected, 'the status after the first read');
   assert.match(gladys.connectionStatuses.at(-1).message.fr, /^Prêt/);
 });
 
@@ -279,6 +282,27 @@ test('a refresh tick finding the previous one still running reads nothing', asyn
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('a configuration change: no scene event from the readings before it', async () => {
+  const gladys = wiredGladys();
+  createApp({ gladys, logger: silent, pauses: pauses(), timers: manualTimers() });
+  const start = Date.now();
+  // One bus scheduled in 5 min 30, late or early.
+  const wait = (minutes) =>
+    stubFetch({
+      [BOARD]: boardAnswer(start, [{ minutes, delay: (minutes - 5.5) * 60 }]),
+      [ALERTS]: alertsFeed([]),
+    });
+  wait(6.5);
+  await gladys.handlers.configUpdated(RAW_CONFIG);
+  await until(() => gladys.published.length > 0, 'the first read published');
+  const before = gladys.published.length;
+  wait(4.5);
+  await gladys.handlers.configUpdated({ ...RAW_CONFIG, max_departures: 2 });
+  await until(() => gladys.published.length > before, 'the read after the change');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(gladys.sceneEvents, []);
 });
 
 test('a configuration change forgets the doubtful alerts headers counted', async () => {

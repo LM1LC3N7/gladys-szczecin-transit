@@ -47,6 +47,17 @@ Les passages suivis en temps réel sont en vert, en orange quand ils sont en
 retard. Les horaires prévus portent un **~** et sont en gris : « ~12 min » veut
 dire « prévu dans 12 minutes ».
 
+### Les courses à la demande
+
+Quelques bus (les lignes **904** et **908** fin décembre 2026) ne roulent que
+si un voyageur a commandé la course par téléphone à l’exploitant. Elles sont
+affichées avec la mention **à la demande, à réserver** dans le résumé de
+l’arrêt et dans le widget. L’intégration ne sait pas si quelqu’un les a
+commandées : elles ne comptent donc ni dans **Prochain passage**, **Passage
+2**…, ni dans les minutes données aux scènes, et ne déclenchent aucune scène.
+Les données ouvertes ne donnent ni le numéro à appeler ni le délai : cherchez
+« Transport on demand » sur le site de l’exploitant.
+
 ## Surveiller d’autres arrêts (travail, école…)
 
 1. En bas de la page de configuration, cliquez sur **Chercher un arrêt**. Tapez
@@ -78,9 +89,11 @@ filtre de lignes après `@` et un nom après `:`.
 **Arrêt :**
 
 - **Prochain passage**, **Passage 2**… : les minutes d’attente. 999 veut dire
-  aucun passage dans les 22 prochaines heures, ou aucune donnée pour l’instant.
+  aucun passage dans les 22 prochaines heures (courses à la demande non
+  comptées), ou aucune donnée pour l’instant.
 - **Ligne du prochain passage**… : la ligne (« 3 », « 75 »).
-- **Prochains passages** : un résumé, par exemple `75 3 min · 107 ~11 min`.
+- **Prochains passages** : un résumé, par exemple `75 3 min · 107 ~11 min`, ou
+  `904 ~8 min (à la demande, à réserver)`.
 - **Message de l’arrêt** : ce que l’exploitant écrit sur le panneau de l’arrêt
   (une déviation, une rue fermée), en polonais. Vide la plupart du temps.
 
@@ -91,9 +104,15 @@ anglais : avec Gladys en français, c’est le texte anglais qui s’affiche.
 
 Un service interrompu ou réduit, de gros retards ou une alerte grave sont une
 perturbation ; toute autre annonce (une déviation, un arrêt déplacé) est un
-avis. Une alerte qui ne cite que des arrêts ou des courses est un
-avis. Une alerte qui ne cite aucune ligne compte pour les tramways et
-pour les bus. Les alertes d’accessibilité sont laissées de côté.
+avis. Une alerte qui ne vise que des arrêts, des courses précises (même si
+elle nomme leur ligne) ou des trains (SKM) est un avis. Une alerte qui ne cite
+aucune ligne compte pour les tramways et pour les bus. Les alertes
+d’accessibilité sont laissées de côté.
+
+L’état vient des seules alertes de l’exploitant. Les courses supprimées n’y
+sont pas forcément : le 30 décembre 2026, il en listait 11 sur son site alors
+que ses alertes n’en disaient rien. `Normal` veut donc dire « aucune alerte »,
+pas « tous les passages sont assurés ».
 
 ## D’où viennent les données
 
@@ -104,17 +123,26 @@ pour les bus. Les alertes d’accessibilité sont laissées de côté.
 - **Lignes rares** : le tableau d’un arrêt fréquenté ne couvre que la
   prochaine demi-heure ou la prochaine heure. Quand la ligne voulue n’y est
   pas, l’intégration lit les passages des 22 prochaines heures, tous les quarts
-  d’heure au plus. Une heure venue de là peut dater de 15 minutes.
+  d’heure. Une heure venue de là peut dater de 15 minutes. Si le tableau de
+  l’arrêt la contredit entre-temps (un bus retardé), les 22 heures sont relues,
+  toutes les 2 minutes au plus ; tant qu’elles ne peuvent pas l’être, le bus
+  reste affiché avec un **~**, à l’heure la plus proche encore possible.
 - **État du réseau** : les alertes de service ouvertes, toutes les 5 minutes
   par défaut (60 secondes au plus court).
 
 Un passage dont le retard annoncé n’a pas de sens (plus de 2 heures de retard,
-ou 15 minutes d’avance) affiche son horaire prévu. Les passages annulés sont
-retirés.
+ou 15 minutes d’avance) affiche son horaire prévu. Les passages annoncés comme
+annulés sont retirés.
+
+Certaines courses s’arrêtent avant le terminus habituel. Le widget montre leur
+destination du jour, que les scènes reçoivent aussi (**Direction**) ; le résumé
+ne donne que la ligne, et la note de l’exploitant (« seulement jusqu’à… »)
+n’est pas affichée.
 
 Quand un serveur est surchargé, ne répond pas ou ne connaît plus une adresse,
 l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à 6 heures, ou
-aussi longtemps que le serveur le demande. Une lecture ratée ne change rien aux
+aussi longtemps que le serveur le demande. Si seule la lecture des 22 heures
+échoue, elle seule attend : les prochains passages continuent d’arriver. Une lecture ratée ne change rien aux
 appareils ; après 3 lectures ratées de suite (ou 5 minutes), ils affichent 999,
 `Inconnu` et « Pas de données pour l’instant » jusqu’à la prochaine bonne
 lecture, et la ligne d’état de l’intégration dit pourquoi.
@@ -125,6 +153,16 @@ lecture, et la ligne d’état de l’intégration dit pourquoi.
 
 - **Passage imminent** : un passage arrive à moins de 1, 2, 3, 5, 10 ou 15
   minutes. Exemple : « quand le 75 est à 5 minutes, allumer l’entrée ».
+  - Par défaut, seuls comptent les passages **suivis en direct**. Une heure
+    prévue (« ~ ») ne dit ni si le bus est en retard, ni s’il vient. Pour les
+    inclure, choisissez « Aussi les passages prévus, non suivis » dans
+    **Passages pris en compte**.
+  - Chaque seuil part une seule fois par course, même si l’heure annoncée
+    remonte puis redescend. Seul un redémarrage de l’intégration pendant
+    l’approche peut le faire repartir.
+  - Une course à la demande ne déclenche rien.
+  - La scène reçoit la ligne, la direction, les minutes et **Suivi ou prévu**
+    (« suivi en direct » ou « prévu, non suivi »), à mettre dans un message.
 - **État du réseau modifié** : les tramways ou les bus sont perturbés,
   reviennent à la normale ou reçoivent un avis. Exemple : « si les
   tramways sont perturbés, m’envoyer un message ».
@@ -132,21 +170,25 @@ lecture, et la ligne d’état de l’intégration dit pourquoi.
 **Actions :**
 
 - **Lire les prochains passages** : par exemple un message chaque matin
-  « Votre 75 passe dans {{minutes}} minutes ».
+  « Votre 75 passe dans {{minutes}} minutes ({{timing}}) ». Sans passage
+  certain, les minutes sont vides et le nombre de passages vaut 0 ; le tableau
+  cite quand même les courses à la demande.
 - **Lire l’état du réseau** : renvoie l’état des tramways ou des bus, le
   message de l’alerte et `normal` (vrai ou faux).
 
 ## Dépannage
 
-| Message ou symptôme                                    | Que faire                                                                                              |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| « indiquez l’adresse de votre maison »                 | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration.   |
-| « Gladys n’a pas partagé la position de votre maison » | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des numéros d’arrêt.            |
-| « Aucun arrêt de Szczecin à moins de 600 m »           | Tapez vous-même les numéros, à l’aide de **Chercher un arrêt**.                                        |
-| « L’arrêt … n’existe pas »                             | Vérifiez le numéro avec **Chercher un arrêt** : 5 chiffres. L’exploitant peut renuméroter un arrêt.    |
-| « Les données ouvertes de Szczecin ont mal répondu… »  | Rien à faire : l’intégration réessaie toute seule à l’heure indiquée.                                  |
-| « … daté de … dans le futur : vérifiez l’horloge »     | L’horloge de la machine de Gladys retarde : réglez-la sur l’heure du réseau.                           |
-| Un arrêt reste à 999                                   | Aucun passage dans les 22 prochaines heures, ou un filtre qui ne correspond à aucune ligne de l’arrêt. |
+| Message ou symptôme                                    | Que faire                                                                                                       |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| « indiquez l’adresse de votre maison »                 | _Paramètres → Maisons_ : placez la maison sur la carte, puis enregistrez à nouveau la configuration.            |
+| « Gladys n’a pas partagé la position de votre maison » | Réinstallez l’intégration en acceptant l’accès à la position, ou tapez des numéros d’arrêt.                     |
+| « Aucun arrêt de Szczecin à moins de 600 m »           | Tapez vous-même les numéros, à l’aide de **Chercher un arrêt**.                                                 |
+| « L’arrêt … n’existe pas »                             | Vérifiez le numéro avec **Chercher un arrêt** : 5 chiffres. L’exploitant peut renuméroter un arrêt.             |
+| « Les données ouvertes de Szczecin ont mal répondu… »  | Rien à faire : l’intégration réessaie toute seule, après 1 minute puis de plus en plus tard (6 heures au plus). |
+| « … daté de … dans le futur : vérifiez l’horloge »     | L’horloge de la machine de Gladys retarde : réglez-la sur l’heure du réseau.                                    |
+| « Première lecture… en cours »                         | Attendez la première réponse du serveur, quelques secondes d’habitude, plus s’il est en panne.                  |
+| Un arrêt reste à 999                                   | Aucun passage certain dans les 22 prochaines heures, ou un filtre qui ne correspond à aucune ligne.             |
+| Une ligne qui s’arrête là manque                       | Le tableau de l’exploitant l’omet si son terminus est juste après, au même endroit (58 et 59 à 11511).          |
 
 ## Vie privée, données et licences
 

@@ -246,8 +246,8 @@
         "fr": "Passage imminent"
       },
       "description": {
-        "en": "A departure of a watched stop is now less than the chosen number of minutes away.",
-        "fr": "Un passage d'un arrêt surveillé a lieu désormais dans moins du nombre de minutes choisi."
+        "en": "A departure of a watched stop is now less than the chosen number of minutes away. A trip on demand never counts.",
+        "fr": "Un passage d’un arrêt surveillé a lieu désormais dans moins du nombre de minutes choisi. Une course à la demande ne compte jamais."
       },
       "fields": [
         {
@@ -324,6 +324,36 @@
             "en": "75",
             "fr": "75"
           }
+        },
+        {
+          "key": "tracking",
+          "type": "select",
+          "label": {
+            "en": "Departures that count",
+            "fr": "Passages pris en compte"
+          },
+          "description": {
+            "en": "A scheduled time (“~”) does not say whether the bus is late, nor whether it is coming.",
+            "fr": "Une heure prévue (« ~ ») ne dit ni si le bus est en retard, ni s’il vient."
+          },
+          "required": true,
+          "default": "live",
+          "options": [
+            {
+              "value": "live",
+              "label": {
+                "en": "Tracked live only",
+                "fr": "Suivis en direct seulement"
+              }
+            },
+            {
+              "value": "all",
+              "label": {
+                "en": "Also scheduled, not tracked",
+                "fr": "Aussi les passages prévus, non suivis"
+              }
+            }
+          ]
         }
       ],
       "variables": [
@@ -344,11 +374,35 @@
           }
         },
         {
+          "key": "direction",
+          "type": "string",
+          "label": {
+            "en": "Direction",
+            "fr": "Direction"
+          }
+        },
+        {
           "key": "minutes",
           "type": "number",
           "label": {
             "en": "Minutes to wait",
             "fr": "Minutes d'attente"
+          }
+        },
+        {
+          "key": "realtime",
+          "type": "boolean",
+          "label": {
+            "en": "Tracked live (yes/no)",
+            "fr": "Suivi en direct (oui/non)"
+          }
+        },
+        {
+          "key": "timing",
+          "type": "string",
+          "label": {
+            "en": "Tracked or scheduled",
+            "fr": "Suivi ou prévu"
           }
         }
       ]
@@ -494,6 +548,14 @@
           }
         },
         {
+          "key": "direction",
+          "type": "string",
+          "label": {
+            "en": "Direction",
+            "fr": "Direction"
+          }
+        },
+        {
           "key": "minutes",
           "type": "number",
           "label": {
@@ -502,11 +564,35 @@
           }
         },
         {
+          "key": "realtime",
+          "type": "boolean",
+          "label": {
+            "en": "Tracked live (yes/no)",
+            "fr": "Suivi en direct (oui/non)"
+          }
+        },
+        {
+          "key": "timing",
+          "type": "string",
+          "label": {
+            "en": "Tracked or scheduled",
+            "fr": "Suivi ou prévu"
+          }
+        },
+        {
           "key": "following_minutes",
           "type": "number",
           "label": {
             "en": "Minutes to the following one",
             "fr": "Minutes jusqu'au suivant"
+          }
+        },
+        {
+          "key": "following_realtime",
+          "type": "boolean",
+          "label": {
+            "en": "Following one tracked live",
+            "fr": "Suivant suivi en direct"
           }
         },
         {

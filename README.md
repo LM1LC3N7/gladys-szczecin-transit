@@ -19,13 +19,13 @@ User documentation: [français](docs/fr.md) · [English](docs/en.md).
 
 ## What you get in Gladys
 
-| Kind                  | Content                                                                        |
-| --------------------- | ------------------------------------------------------------------------------ |
-| Devices               | one per stop (minutes to wait, line, summary, message), one for the network    |
-| Dashboard widgets     | departures board, network status                                               |
-| Scene triggers        | departure approaching (1–15 min), trams or buses disrupted / restored / notice |
-| Scene actions         | read the next departures of a stop, read the status of the trams or the buses  |
-| Configuration buttons | find a stop by name                                                            |
+| Kind                  | Content                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| Devices               | one per stop (minutes to wait, line, summary, message), one for the network                             |
+| Dashboard widgets     | departures board, network status                                                                        |
+| Scene triggers        | departure approaching (1–15 min, tracked live by default), trams or buses disrupted / restored / notice |
+| Scene actions         | read the next departures of a stop, read the status of the trams or the buses                           |
+| Configuration buttons | find a stop by name                                                                                     |
 
 Requires Gladys **5.3.0** or later.
 
@@ -34,16 +34,20 @@ Requires Gladys **5.3.0** or later.
 - **Departures**: the board of each stop, from the open API of the city
   (version 2), with the scheduled and the estimated time of each departure. No
   timetable is read. A full board that lacks the wanted line is completed by the
-  board of the next 22 hours, kept 15 minutes.
+  board of the next 22 hours, kept 15 minutes, 2 when the first one contradicts
+  it.
+- **Trips on demand** (lines 904 and 908) are shown as such, never counted as a
+  certain departure, and start no scene.
 - **Network status**: the GTFS-Realtime service alerts feed, sorted by the kind
-  (tram, bus) of the lines each alert names.
+  (tram, bus) of the lines each alert names. An alert about stops, single trips
+  or trains only is a notice.
 - **The stop table** (`gtfs/stops.json`, `gtfs/routes.json`) is generated from
   the same API by `npm run update-stops` and ships with the image: the search
   and the suggestions need no request to find a stop.
 - **Politeness**: a User-Agent naming the integration, at most 50 board reads a
   minute for the refresh (the API allows 100 requests), bodies bounded, and a
   pause after a 429 (the whole API), a 5xx, a 404/410 or no answer (that address
-  only): 1 minute doubling up to 6 hours, `Retry-After` kept, saved in
+  only; the board of 22 hours apart from the short one): 1 minute doubling up to 6 hours, `Retry-After` kept, saved in
   `/data/pauses.json`.
 
 ## Development

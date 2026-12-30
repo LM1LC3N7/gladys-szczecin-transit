@@ -13,16 +13,25 @@ import {
   fetchDepartures,
   FILTERED_BOARD_LIMIT,
   formatRoutes,
+  lastListed,
   FUTURE_BOARD_SECONDS,
   MAX_DELAY_SECONDS,
   MIN_DELAY_SECONDS,
   parseBoard,
   WHOLE_MAX_AGE_MS,
+  WHOLE_RECHECK_MS,
 } from '../src/api/board.js';
 import { ApiError } from '../src/api/client.js';
 import { clearPauses } from '../src/api/http.js';
 import { normalizeConfig, parseStopEntry } from '../src/config.js';
-import { board, boardAnswer, forgetAll, UNKNOWN_STOP, whole } from './helpers/fixtures.js';
+import {
+  board,
+  boardAnswer,
+  forgetAll,
+  liveBoards,
+  UNKNOWN_STOP,
+  whole,
+} from './helpers/fixtures.js';
 import { restoreFetch, stubFetch } from './helpers/stubFetch.js';
 
 const NOW = Date.UTC(2026, 11, 30, 12);
@@ -60,6 +69,7 @@ test('a board: the line, the direction, the estimated time, the delay', async ()
         minutes: 3,
         delaySeconds: 90,
         realtime: true,
+        onDemand: false,
         at: 210,
       },
       {
@@ -68,6 +78,7 @@ test('a board: the line, the direction, the estimated time, the delay', async ()
         minutes: 11,
         delaySeconds: undefined,
         realtime: false,
+        onDemand: false,
         at: 660,
       },
     ],
@@ -174,12 +185,7 @@ test('a route filter asks for a longer board and keeps those lines only', async 
 test('a full board without the line: the next 22 hours are read, once for a while', async () => {
   const night = { minutes: 300, line: '523', delay: null };
   const calls = stubFetch({
-    [whole('11511')]: boardAnswer(NOW, [
-      ...busy(FILTERED_BOARD_LIMIT),
-      // Within the span of the short board, which does not list it any more.
-      { minutes: 10, line: '523', service: 'gone' },
-      night,
-    ]),
+    [whole('11511')]: boardAnswer(NOW, [...busy(FILTERED_BOARD_LIMIT), night]),
     [board('11511')]: boardAnswer(NOW, busy(FILTERED_BOARD_LIMIT)),
   });
   assert.deepEqual(minutes(await read('11511@523')), [300]);
@@ -207,7 +213,224 @@ test('the short board completed by the long one: no departure twice', async () =
     ]),
     [board('11511')]: boardAnswer(NOW, short),
   });
-  assert.deepEqual(minutes(await read('11511@3')), [3, 50]);
+  // The one of the very minute the short board stops at is kept: a full board
+  // may cut between two departures of one minute.
+  assert.deepEqual(minutes(await read('11511@3')), [3, Math.floor(last), 50]);
+});
+
+/**
+ * A busy stop (the 75 every minute) and the last 84 of the day, `first` minutes
+ * from the start; `late(minute)` is what is announced of it: a delay in minutes, or
+ * null once withdrawn. Reads each minute; answers what each read shows.
+ */
+async function follow84(late, { until = 12, first = 52.2, failing = () => false, calls } = {}) {
+  const clock = { now: NOW };
+  const minute = () => (clock.now - NOW) / 60_000;
+  const server = liveBoards(clock, () => {
+    const delay = late(minute());
+    return [
+      ...Array.from({ length: 200 }, (_, index) => ({
+        at: NOW + (index + 0.5) * 60_000,
+        service: `75-${index}`,
+      })),
+      ...(delay === null
+        ? []
+        : [{ at: NOW + (first + delay) * 60_000, delay: delay * 60, line: '84', service: '84' }]),
+    ];
+  });
+  const sent = stubFetch({
+    [whole('11511')]: (url) => (failing(minute()) ? { status: 503, body: '' } : server(url)),
+    [board('11511')]: server,
+  });
+  const shown = [];
+  for (; minute() <= until; clock.now += 60_000) {
+    const { departures } = await read('11511@84', { now: clock.now, mono: clock.now - NOW });
+    shown.push(departures.map((one) => `${one.realtime ? '' : '~'}${one.minutes}`).join());
+  }
+  calls?.push(...sent);
+  return shown;
+}
+const heavyReads = (calls) => calls.filter(({ url }) => url.endsWith('limit=0')).length;
+
+test('a rare bus put off after the 22 hours were read never disappears', async () => {
+  const calls = [];
+  const shown = await follow84((minute) => (minute < 2 ? 0 : 5), { calls });
+  assert.deepEqual(shown, [
+    '52',
+    '51',
+    '50',
+    '54',
+    '53',
+    '52',
+    '51',
+    '50',
+    '49',
+    '48',
+    '47',
+    '46',
+    '45',
+  ]);
+  // Once more only: the reading that found it late.
+  assert.equal(heavyReads(calls), 2);
+});
+
+test('the 22 hours not read again: the late bus stays, as a scheduled time', async () => {
+  // An hour late: gone from the short board for as long as the old board is kept.
+  const late = (minute) => (minute < 2 ? 0 : 60);
+  const failing = (minute) => minute > 0;
+  const shown = await follow84(late, { failing, until: 14 });
+  assert.deepEqual(shown.slice(0, 3), ['52', '51', '50']);
+  for (const one of shown.slice(3)) assert.match(one, /^~49$/, shown.join(' | '));
+});
+
+test('a bus put off when it was about to come stays after its first time too', async () => {
+  const late = (minute) => (minute < 2 ? 0 : 60);
+  const failing = (minute) => minute > 0;
+  const shown = await follow84(late, { failing, first: 6.2, until: 14 });
+  assert.deepEqual(shown.slice(0, 2), ['6', '5']);
+  for (const one of shown.slice(2)) assert.match(one, /^~49$/, shown.join(' | '));
+});
+
+test('a doubt is read again after two minutes at most, not at each refresh', async () => {
+  // Later and later: every new board is soon wrong again.
+  const calls = [];
+  const shown = await follow84((minute) => minute * 2, { calls });
+  assert.ok(
+    shown.every((one) => one !== ''),
+    shown.join(' | '),
+  );
+  assert.ok(heavyReads(calls) <= 1 + (12 * 60_000) / WHOLE_RECHECK_MS, String(heavyReads(calls)));
+});
+
+test('a rare bus withdrawn is "no departure" once the 22 hours were read again', async () => {
+  const shown = await follow84((minute) => (minute < 2 ? 0 : null), { until: 6 });
+  assert.deepEqual(shown, ['52', '51', '50', '', '', '', '']);
+});
+
+test('a rare bus gone a little early does not come back, nor costs a heavy read', async () => {
+  const at = (minute) => ({ now: NOW + minute * 60_000, mono: minute * 60_000 });
+  const others = (minute) => busy(FILTERED_BOARD_LIMIT).map((one) => ({ ...one, delay: minute }));
+  const answers = (minute, short, long) => {
+    const { now } = at(minute);
+    return stubFetch({
+      [whole('11511')]: boardAnswer(now, long),
+      [board('11511')]: boardAnswer(now, short),
+    });
+  };
+  const bus = (minutes) => ({ minutes, line: '84', service: '84' });
+  answers(0, [bus(2.9), ...others(0).slice(1)], [bus(2.9)]);
+  assert.deepEqual(minutes(await read('11511@84', at(0))), [2]);
+  answers(2, [bus(0.9), ...others(2).slice(1)], []);
+  assert.deepEqual(minutes(await read('11511@84', at(2))), [0]);
+  const calls = answers(2.5, others(2.5), []);
+  assert.deepEqual(minutes(await read('11511@84', at(2.5))), []);
+  assert.equal(heavyReads(calls), 0);
+});
+
+test('a board of 22 hours read with the short one is right, one kept is in doubt', async () => {
+  const at = (minute) => ({ now: NOW + minute * 60_000, mono: minute * 60_000 });
+  const own = [{ minutes: 20.2, line: '84', service: 'own' }];
+  const calls = stubFetch({
+    // Never listed by the short board, whatever is asked again.
+    [whole('11511')]: boardAnswer(NOW, [{ minutes: 10.2, line: '84', service: 'other' }]),
+    [board('11511')]: () =>
+      boardAnswer(NOW + calls.length, [...busy(FILTERED_BOARD_LIMIT - 1), ...own], {
+        updated: NOW + (calls.length - 1) * 60_000,
+      }),
+  });
+  const shown = async (minute) =>
+    (await read('11511@84', at(minute))).departures.map((one) => [one.minutes, one.realtime]);
+  // Soonest first, whichever board it comes from.
+  assert.deepEqual(await shown(0), [
+    [10, true],
+    [20, true],
+  ]);
+  // A minute later the kept one is contradicted: the end of the short board.
+  assert.deepEqual(await shown(1), [
+    [19, true],
+    [24, false],
+  ]);
+  assert.equal(heavyReads(calls), 1);
+  await shown(2);
+  assert.equal(heavyReads(calls), 2);
+});
+
+test('what the kept board of 22 hours says is only doubted for a bus still awaited', async () => {
+  const at = (minute) => ({ now: NOW + minute * 60_000, mono: minute * 60_000 });
+  const short = busy(FILTERED_BOARD_LIMIT);
+  const end = short.at(-1).minutes;
+  const answers = (minute, long) =>
+    stubFetch({
+      [whole('11511')]: boardAnswer(at(minute).now, long),
+      [board('11511')]: boardAnswer(
+        at(minute).now,
+        short.map((one) => ({ ...one, minutes: one.minutes - minute })),
+      ),
+    });
+  answers(0, [
+    // At the stop when it was read, withdrawn, of another line.
+    { minutes: -0.4, line: '84', service: 'gone', departing: true },
+    { minutes: 9, line: '84', service: 'withdrawn', canceled: true },
+    { minutes: 9, line: '87', service: 'other line' },
+    // The very minute the short board ends at.
+    { minutes: end, line: '84', service: 'edge' },
+  ]);
+  await read('11511@84', at(0));
+  const calls = answers(3, []);
+  const { departures } = await read('11511@84', at(3));
+  assert.deepEqual(
+    departures.filter(({ tripId }) => !tripId.includes('gone')).map((d) => [d.minutes, d.realtime]),
+    [[Math.floor(end - 3), true]],
+  );
+  assert.equal(heavyReads(calls), 0);
+});
+
+test('the times the short boards listed are forgotten an hour after them', async () => {
+  const answer = (now) =>
+    stubFetch({ [board('11511')]: boardAnswer(now, [{ minutes: 5, service: String(now) }]) });
+  answer(NOW);
+  await read();
+  const later = NOW + 66 * 60_000;
+  answer(later);
+  await read('11511', { now: later, mono: later - NOW });
+  assert.equal(lastListed.get('11511').size, 1);
+});
+
+test('a canceled departure of the short board is settled, whatever the long one says', async () => {
+  const short = busy(FILTERED_BOARD_LIMIT);
+  short[9] = { minutes: 6, line: '84', service: '84', canceled: true };
+  const late = { minutes: 80, delay: 74 * 60, line: '84', service: '84' };
+  stubFetch({
+    [whole('11511')]: boardAnswer(NOW, [late]),
+    [board('11511')]: boardAnswer(NOW, short),
+  });
+  assert.deepEqual(minutes(await read('11511@84')), []);
+});
+
+test('a trip on demand is said to be one, and does not stand for a certain departure', async () => {
+  const short = busy(FILTERED_BOARD_LIMIT);
+  short[3] = { minutes: 2, line: '904', delay: null, onDemand: true };
+  const later = { minutes: 70, line: '904', delay: null, service: 'later' };
+  stubFetch({
+    [whole('11511')]: boardAnswer(NOW, [later]),
+    [board('11511')]: boardAnswer(NOW, short),
+  });
+  const cfg = normalizeConfig({ max_departures: 1 });
+  const { departures } = await read('11511@904', { cfg });
+  assert.deepEqual(
+    departures.map((one) => [one.minutes, one.onDemand]),
+    [
+      [2, true],
+      [70, false],
+    ],
+  );
+  // The later ones unknown: an error, not "nothing but a trip to book".
+  forgetAll();
+  stubFetch({
+    [whole('11511')]: { status: 503, body: '' },
+    [board('11511')]: boardAnswer(NOW, short),
+  });
+  await assert.rejects(read('11511@904', { cfg }), ApiError);
 });
 
 test('the long board failing: what is known, or an error, never "no departure"', async () => {
