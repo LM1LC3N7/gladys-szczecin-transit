@@ -1,6 +1,6 @@
 {
   "name": "gladys-szczecin-transit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Gladys Assistant external integration for public transport in Szczecin (Poland): next bus and tram departures in real time and network alerts, from the open data of the city. Unofficial.",
   "type": "module",

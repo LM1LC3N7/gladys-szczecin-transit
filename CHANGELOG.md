@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
 ### Added
 
 - Next bus and tram departures of every Szczecin stop in real time, without any
@@ -28,4 +30,5 @@ the notes of the version's GitHub Release.
   vehicle was on time. A vehicle that has already left starts nothing. An event
   Gladys refuses is sent once more, at the next read.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-szczecin-transit/commits/main
+[Unreleased]: https://github.com/LM1LC3N7/gladys-szczecin-transit/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/LM1LC3N7/gladys-szczecin-transit/releases/tag/v0.1.1
