@@ -12,8 +12,8 @@ the notes of the version's GitHub Release.
 
 ### Security
 
-- `ws` 8.23.4 in the lock (GHSA-rx28-c24h-x234, memory exhaustion through retained buffers;
-  dependency of the integration SDK).
+- `ws` 8.23.4 in the lock (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525; dependency of the
+  integration SDK).
 
 ### Fixed
 
