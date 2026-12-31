@@ -10,6 +10,23 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+### Security
+
+- `ws` 8.23.4 in the lock (GHSA-rx28-c24h-x234, memory exhaustion through retained buffers;
+  dependency of the integration SDK).
+
+### Fixed
+
+- A short failure of the network no longer empties the devices, nor makes the scenes forget a bus
+  on its approach. The devices show 999 or "Unknown" after about 3 minutes, three failed reads in
+  a row at least; it was after three failed reads, one minute when the refresh interval is 30
+  seconds. "Departure approaching" forgets the thresholds crossed meanwhile only after 5 minutes
+  without a good read.
+- "Network status changed" starts, once, for trams or buses disrupted or back to normal while the
+  open data was not answering, or while the alerts were too old, at the first good read. Such an
+  event was lost after three failed reads, or as soon as the alerts were too old.
+- Values Gladys refuses (it is restarting) are no longer taken for a failure of the network.
+
 ## [0.1.1] - 2026-12-31
 
 ### Added

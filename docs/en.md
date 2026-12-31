@@ -132,13 +132,14 @@ Some trips stop short of the usual terminus. The widget shows where they really
 go, which the scenes also receive (**Direction**); the summary only gives the
 line, and the note of the operator ("only as far as…") is not shown.
 
-When a server is overloaded, does not answer or no longer knows an address,
-the integration leaves it alone for a minute, then 2, 4… up to 6 hours, or as
-long as the server asks. When only the read of the 22 hours fails, it alone
-waits: the next departures keep coming. One failed read changes nothing on the devices; after
-3 failed reads in a row (or 5 minutes), they show 999, `Unknown` and “No data
-right now” until the next good read, and the status line of the integration
-says why.
+When a server is overloaded, does not answer or no longer knows an address, the integration
+leaves it alone for a minute, then 2, 4… up to 6 hours, or as long as the server asks. When
+only the read of the 22 hours fails, it alone waits: the next departures keep coming. One
+failed read changes nothing on the devices; after about 3 minutes (3 failed reads in a row at
+least), they show 999, `Unknown` and “No data right now” until the next good read, and the
+status line of the integration says why. Trams or buses disrupted or back to normal meanwhile
+start their scenes at that read. After more than 5 minutes, “Departure approaching” does not
+announce late the thresholds crossed meanwhile.
 
 ## Scenes
 

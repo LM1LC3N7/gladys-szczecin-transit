@@ -140,12 +140,14 @@ ne donne que la ligne, et la note de l’exploitant (« seulement jusqu’à… 
 n’est pas affichée.
 
 Quand un serveur est surchargé, ne répond pas ou ne connaît plus une adresse,
-l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à 6 heures, ou
-aussi longtemps que le serveur le demande. Si seule la lecture des 22 heures
-échoue, elle seule attend : les prochains passages continuent d’arriver. Une lecture ratée ne change rien aux
-appareils ; après 3 lectures ratées de suite (ou 5 minutes), ils affichent 999,
-`Inconnu` et « Pas de données pour l’instant » jusqu’à la prochaine bonne
-lecture, et la ligne d’état de l’intégration dit pourquoi.
+l’intégration le laisse tranquille une minute, puis 2, 4… jusqu’à 6 heures, ou aussi
+longtemps que le serveur le demande. Si seule la lecture des 22 heures échoue, elle seule
+attend : les prochains passages continuent d’arriver. Une lecture ratée ne change rien aux
+appareils ; après environ 3 minutes (3 lectures ratées de suite au moins), ils affichent
+999, `Inconnu` et « Pas de données pour l’instant » jusqu’à la prochaine bonne lecture, et
+la ligne d’état de l’intégration dit pourquoi. Des trams ou des bus perturbés ou rétablis
+entre-temps lancent leurs scènes à cette lecture. Au-delà de 5 minutes, le déclencheur de
+passage n’annonce pas en retard les seuils franchis entre-temps.
 
 ## Scènes
 
