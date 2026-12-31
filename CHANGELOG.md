@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-31
+
 ### Security
 
 - `ws` 8.23.4 in the lock (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525; dependency of the
@@ -47,5 +49,6 @@ the notes of the version's GitHub Release.
   vehicle was on time. A vehicle that has already left starts nothing. An event
   Gladys refuses is sent once more, at the next read.
 
-[Unreleased]: https://github.com/LM1LC3N7/gladys-szczecin-transit/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/LM1LC3N7/gladys-szczecin-transit/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/LM1LC3N7/gladys-szczecin-transit/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/LM1LC3N7/gladys-szczecin-transit/releases/tag/v0.1.1
